@@ -559,6 +559,7 @@ CANDIDATES: dict[str, dict[str, str]] = {
         "preheat_enable": _setpoint("reported", 3, 3, "DataType.BOOL"),
         "temp_reheat": _setpoint("reported", 37, 37, "DataType.UINT16", "x0.1+15"),
         "demand_control": _setpoint("reported", 46, 46, "DataType.UINT16"),
+        **_alarm_bits(15, {10: "bypass_active"}),
     },
     "OPTIMA_301": {
         **_alarm_bits(101, {**OPTIMA_79250_ALARMS, 7: "alarm_sensor_error"}),
@@ -595,7 +596,18 @@ def test_the_candidates_are_those_read_on_no_unit_and_each_replaces_what_it_was_
     found = {variant: {key: point.candidate.replaces for key, point in _resolved(variant, Level.TEST).used.items()
                        if point.candidate is not None} for variant in VARIANTS}
     assert {variant: candidates for variant, candidates in found.items() if candidates} == {
-        variant: dict.fromkeys(candidates) for variant, candidates in CANDIDATES.items()}
+        variant: {key: PointKey.BYPASS_ACTIVE if (variant, key) == ("OPTIMA_260", "bypass_active") else None
+                  for key in candidates} for variant, candidates in CANDIDATES.items()}
+
+
+async def test_at_the_test_level_an_optima_260s_bypass_is_open_by_bit_10_of_datapoint_15() -> None:
+    """Genvex's workbook: bit 10 of the OPT 260's status word is "Bypass ON/OFF"; datapoint 11 is
+    the bypass's opening, 0-100."""
+    async for client, _ in _client(VARIANTS["OPTIMA_260"][1], {11: 63, 15: 0}, {}, Level.TEST):
+        assert _value(client, PointKey.BYPASS_ACTIVE) is False
+        assert _value(client, PointKey.BYPASS_POSITION) == 63
+    async for client, _ in _client(VARIANTS["OPTIMA_260"][1], {11: 63, 15: 0}, {}):
+        assert _value(client, PointKey.BYPASS_ACTIVE) is True
 
 
 @pytest.mark.parametrize("variant", ["OPTIMA_250", "OPTIMA_251"])

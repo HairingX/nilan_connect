@@ -64,6 +64,7 @@ like any other, and its source is named on its line in the model.
 | Optima 251 | `alarm_fire_damper_1_error` to `_4_error` at bits 0, 1, 3 and 4 of datapoint 16, and `alarm_fire_test_error` at bit 7 of datapoint 17, "Test OK", the other way round | - | Genvex's register workbook, whose bits skip bit 2 |
 | Optima 251, 260 | `temp_reheat` at setpoint 36 (251) or 37 (260), "Eftervarme (°C)", 15-40 °C | - | Genvex's register workbook; the user manuals call the item an offset from the target temperature |
 | Optima 251 | `damper_test_hour` at setpoint 44, 0-23 | - | Genvex's register workbook; the user manual gives 1-24 |
+| Optima 260 | `bypass_active` at bit 10 of datapoint 15, "Bypass ON/OFF" | `bypass_active` at datapoint 11, the bypass's opening, 0-100 % | Genvex's register workbook, which names bit 1 alike |
 | Optima 260 | `temp_room` at datapoint 1, T2 | - | Genvex's register workbook; the user manual does not let the room be used for regulation |
 | Optima 260 | `reheat_enable` at setpoint 1, "Heat valg (on/off)" | - | Genvex's register workbook, by its place: the user manual's item 03, "Eftervarme" |
 | Optima 260 | `preheat_enable` at setpoint 3, "Forvarme (on/off)" | - | Genvex's register workbook, 0-1; the user manual gives 0-2 |

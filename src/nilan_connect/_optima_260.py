@@ -139,6 +139,11 @@ OPTIMA_260 = MicroNabtoModel(
             # A84, 4x0046 "49) CO2 control", setpoint 46, 0-100, though shown 0-1; the user manual's
             # item 49, "Behovsstyring", 0-100 %.
             optima_whole(PointKey.DEMAND_CONTROL, 46, 0, 100, Unit.PERCENT),
+            # Sheet 'Alarm-Status', column OPT 260: bits 1 and 10 of datapoint 15 are both "Bypass
+            # ON/OFF"; bit 10 is the one the Optima 251's column names "Bypass / køl" too. Datapoint
+            # 11, where it is read below the Test level, is the bypass's opening, 0-100, which reads as
+            # open at any opening.
+            alarm_bit(PointKey.BYPASS_ACTIVE, 15, 10, replaces=PointKey.BYPASS_ACTIVE),
         )),
     ),
     poll_intervals={
