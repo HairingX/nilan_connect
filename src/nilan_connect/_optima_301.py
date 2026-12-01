@@ -13,8 +13,21 @@ from modbus_event_connect import Limits, PollRate, Unit
 from modbus_event_connect.micro_nabto import MicroNabtoModel
 
 from ._keys import PointKey
-from ._optima import SLAVE_79250_FAN_LEVEL, SLAVE_79250_POINTS, optima_temperature
-from ._points import section, setting, switch
+from ._optima import (
+    ALARMS_79250,
+    CONTROL_SENSORS,
+    SENSOR_ALARM_79250,
+    SLAVE_79250_FAN_LEVEL,
+    SLAVE_79250_POINTS,
+    optima_aux_relay,
+    optima_control_sensor,
+    optima_frost_protection,
+    optima_heat_pump_settings,
+    optima_temperature,
+    optima_tenths,
+    optima_whole,
+)
+from ._points import section, setting, state, switch
 from ._shared import (
     ANSWER_WAIT,
     FAST_INTERVAL,
@@ -37,20 +50,39 @@ OPTIMA_301 = MicroNabtoModel(
             optima_temperature(PointKey.TEMP_EVAPORATOR, 5),
             optima_temperature(PointKey.TEMP_HOTWATER_TOP, 6),
             optima_temperature(PointKey.TEMP_HOTWATER_BOTTOM, 7),
-            optima_temperature(PointKey.TEMP_ROOM_PANEL, 9),  # reported: the workbook's 3x0009 "T2 Panel"
+            state(PointKey.BYPASS_ACTIVE, 104),
             # reported: the workbook's 4x0001 "02) Cooling (°C)", 30-100 at a resolution of 0.1, shown 3-10
             setting(PointKey.COOLING_TEMPERATURE, 1, Limits(3, 10, step=0.1), scale=0.1, unit=Unit.CELSIUS),
             switch(PointKey.COOLING_ENABLE, 2),
+            # reported: the workbook's 4x0005 "06) Ovndrift timer (timer)", 0-20
+            optima_whole(PointKey.STOVE_MODE_TIME, 5, 0, 20, Unit.HOURS),
+            optima_control_sensor(15, CONTROL_SENSORS),
+            # reported: the workbook's 4x0016 "20) Preheat (on/off)", 0-1
+            switch(PointKey.PREHEAT_ENABLE, 16),
+            optima_tenths(PointKey.TEMP_PREHEAT, 17, -15, 0, offset=-15),
+            # reported: the workbook's 4x0020 "24) Min air volume (%)", 0-100; the Optima 312's user
+            # manual, item 24 "Minimum extract air": "The heat pump will not start with extract air
+            # flow below this setting."
+            optima_whole(PointKey.MIN_AIR_VOLUME, 20, 0, 100, Unit.PERCENT),
+            *optima_frost_protection(21),
+            *optima_heat_pump_settings(),
+            switch(PointKey.REHEAT_ENABLE, 33),  # reported: the workbook's 4x0033 "37) Reheat (on/off)"
+            optima_whole(PointKey.TEMP_BEDROOM, 36, 10, 25, Unit.CELSIUS),
+            # reported: the workbook's 4x0043 "47) Afrim ventilator hastighed (%)", 0-40
+            optima_whole(PointKey.DEFROST_FAN_SPEED, 43, 0, 40, Unit.PERCENT),
             SLAVE_79250_FAN_LEVEL,
         )),
         section(candidates=(
+            # Genvex's Modbus document for the OPT250 controller names these bits; for a 301 they
+            # are found only in material published online.
+            *ALARMS_79250,
+            SENSOR_ALARM_79250,
             # Not read on a 301 yet. Genvex's register workbook, sheet 'Optima 301'
             # (https://community.openenergymonitor.org/t/reverse-engineer-heatpump-genvex-combi-185/15992/46):
-            # A85, 4x0016 "20) Preheat (on/off)", 0-1
-            switch(PointKey.PREHEAT_ENABLE, 16),
-            # A89, 4x0020 "24) Min air volume (%)", 0-100; the Optima 312's user manual, item 24
-            # "Minimum extract air": "The heat pump will not start with extract air flow below this setting."
-            setting(PointKey.MIN_AIR_VOLUME, 20, Limits(0, 100, step=1), unit=Unit.PERCENT),
+            # A92, 4x0023 "27) Aux. relay R9", 0-6, where the other Optimas' user manuals name 0-5.
+            optima_aux_relay(23),
+            # A101, 4x0032 "36) Min external cool (°C)", 0-20, which no user manual describes.
+            optima_whole(PointKey.TEMP_COOLING_OUTDOOR_MIN, 32, 0, 20, Unit.CELSIUS),
         )),
     ),
     poll_intervals={

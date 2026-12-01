@@ -300,3 +300,34 @@ class DamperTestState(IntEnum):
     OPENING = 4
     OK = 5
     ERROR = 6
+
+
+class AuxRelayFunction(IntEnum):
+    """What an auxiliary relay of the controller is switched on for."""
+    OFF = 0
+    RUNNING = 1
+    """While the unit runs, such as to open and close its outdoor and exhaust air dampers."""
+    HEAT_DEMAND = 2
+    """While extra heat is needed, or a water heater's circulation pump must run."""
+    FILTER_ALARM = 3
+    """While the filter must be changed, such as for an external alarm."""
+    COOLING_DEMAND = 4
+    """While extra cooling is needed."""
+    EARTH_HEAT_EXCHANGER = 5
+    """To lead the fresh air through an earth heat exchanger by a damper."""
+    SOLAR_PUMP_STOP_60 = 6
+    """To run a solar collector's pump, which stops once the hot water tank's bottom reaches 60 °C."""
+    SOLAR_PUMP_STOP_52 = 7
+    """To run a solar collector's pump, which stops once the hot water tank's bottom reaches 52 °C."""
+
+
+class MinAirVolumeMode(IntEnum):
+    """What the unit does when the heat pump needs more air than the fans' level gives."""
+    OFF = 0
+    """The heat pump does not start."""
+    WINTER = 1
+    """Both air volumes rise to their minimum while the heat pump runs."""
+    SUMMER = 2
+    """As in winter while heating air; while heating water, only the extract air rises."""
+    AUTO = 3
+    """Summer while the fresh air is above 15 °C, winter otherwise."""
