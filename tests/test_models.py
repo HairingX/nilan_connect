@@ -238,13 +238,26 @@ def test_only_the_cts400_the_optima_270_and_four_cts602_temperatures_are_verifie
     assert all(point.certainty is Certainty.VERIFIED for point in _points("CTS400"))
 
 
-def test_an_optima_270s_alarm_bits_are_reported_and_its_alarm_words_verified() -> None:
-    """A running Optima 270 with no alarm on its panel read an external stop in them
-    (HairingX/nilan_connect#31)."""
+def test_below_the_test_level_an_optima_270s_only_alarm_bit_is_the_filters_and_its_alarm_words_are_verified() -> None:
     bits = {point.key: point.certainty for point in _points("OPTIMA_270") if point.data_type.bit_index is not None}
-    assert len(bits) == 23 and set(bits.values()) == {Certainty.REPORTED}
+    assert bits == {PointKey.FILTER_OK: Certainty.VERIFIED}
     assert _point("OPTIMA_270", PointKey.ALARM_BITS).certainty is Certainty.VERIFIED
     assert _point("OPTIMA_270", PointKey.ALARM_BITS_HIGH).certainty is Certainty.VERIFIED
+
+
+@pytest.mark.parametrize(("alarm_bits", "filter_ok"), [(0b10, False), (0b01, True), (0, True)])
+async def test_an_optima_270s_filter_alarm_is_bit_1_of_datapoint_114(alarm_bits: int, filter_ok: bool) -> None:
+    """Resetting the filter on an Optima 270's panel took datapoint 114 from 2 to 0
+    (HairingX/nilan_connect#31)."""
+    async for client, _ in _client(VARIANTS["OPTIMA_270"][1], {114: alarm_bits}, {}):
+        assert _value(client, PointKey.FILTER_OK) is filter_ok
+    assert _point("OPTIMA_270", PointKey.FILTER_OK).data_type.bit_index == 1
+
+
+def test_below_the_test_level_an_optima_314_has_its_alarm_words_but_no_alarm_bit() -> None:
+    """No alarm bit has been read on a 314."""
+    assert [point.key for point in _points("OPTIMA_314") if point.data_type.bit_index is not None] == []
+    assert _point("OPTIMA_314", PointKey.ALARM_BITS).certainty is Certainty.REPORTED
 
 
 @pytest.mark.parametrize(("variant", "key", "expected"), [
@@ -396,14 +409,21 @@ async def test_an_optima_301s_cooling_setting_reads_and_writes_tenths_of_a_degre
 
 @pytest.mark.parametrize("variant", ["OPTIMA_270", "OPTIMA_314"])
 async def test_an_optima_270s_and_314s_setpoint_100_is_the_days_since_the_filter_was_changed(variant: str) -> None:
-    """The user manual's EF1 counter: two Optima 270s count to about 90 days, then show 250 once a
-    change is due (superrob/genvexconnect#52); it is never written."""
+    """The user manual's EF1 counter, which owners report stays at 250 once a change is due; it is
+    never written."""
     async for client, _ in _client(VARIANTS[variant][1], {}, {100: 250}):
         assert _value(client, PointKey.FILTER_REPLACE_TIME_AGO) == 250
         assert not client.has(PointKey.FILTER_REPLACE_INTERVAL)
     point = _point(variant, PointKey.FILTER_REPLACE_TIME_AGO)
     assert (point.read, point.write, point.unit) == (SetpointRegister(100), None, Unit.DAYS)
-    assert point.certainty is Certainty.REPORTED
+
+
+@pytest.mark.parametrize(("variant", "certainty"), [
+    ("OPTIMA_270", Certainty.VERIFIED), ("OPTIMA_314", Certainty.REPORTED)])
+def test_an_optimas_setpoint_100_is_verified_on_the_270_alone(variant: str, certainty: Certainty) -> None:
+    """An Optima 270's went from 250 to 0 when its filter was reset on the panel
+    (HairingX/nilan_connect#31); no 314 has been read."""
+    assert _point(variant, PointKey.FILTER_REPLACE_TIME_AGO).certainty is certainty
 
 
 @pytest.mark.parametrize(("raw", "coil", "reheater", "preheater"), [
@@ -448,9 +468,43 @@ def test_an_optima_314s_datapoint_24_is_the_hot_water_tanks_bottom() -> None:
 # ================================================================== levels and candidates
 
 POINTS: dict[str, dict[str, str]] = json.loads((Path(__file__).parent / "points.json").read_text(encoding="utf-8"))
-"""Every point of each variant, by key, as it was before the first candidate, inferred ones included."""
+"""Every point of each variant but its candidates, by key, inferred ones included."""
+
+
+def _alarm_bits(address: int, keys: Mapping[int, str]) -> dict[str, str]:
+    """Reported alarm bits of datapoint `address`, by key, from `keys` by bit."""
+    return {key: f"reported DatapointRegister(address={address}, obj=0) None DataType.bit({bit}) x1+0"
+            for bit, key in keys.items()}
+
+
+OPTIMA_270_314_ALARMS_114 = {
+    2: "alarm_external_stop", 3: "alarm_sensor_t1_error", 4: "alarm_sensor_t2_error", 5: "alarm_sensor_t3_error",
+    6: "alarm_sensor_t4_error", 7: "alarm_sensor_t5_error", 8: "alarm_sensor_t6_error", 9: "alarm_sensor_t7_error",
+    10: "alarm_sensor_t8_error", 11: "alarm_sensor_t9_error", 12: "alarm_humidity_sensor_error",
+    13: "alarm_fire_test_error", 14: "alarm_supply_fan_error", 15: "alarm_extract_fan_error"}
+"""The alarm bits of datapoint 114 material published online gives an Optima 270 and 314, by bit."""
+
+OPTIMA_270_314_ALARMS_115 = {
+    1: "alarm_fire_damper_1_error", 2: "alarm_fire_damper_2_error", 3: "alarm_fire_damper_3_error",
+    4: "alarm_fire_damper_4_error", 5: "alarm_fire_box_1_error", 6: "alarm_fire_box_2_error"}
+"""The alarm bits of datapoint 115 material published online gives an Optima 270 and 314, by bit."""
 
 CANDIDATES: dict[str, dict[str, str]] = {
+    "OPTIMA_270": {
+        **_alarm_bits(114, OPTIMA_270_314_ALARMS_114),
+        **_alarm_bits(115, {0: "alarm_frost_failure", **OPTIMA_270_314_ALARMS_115, 7: "alarm_rotor"}),
+        "filter_replace_interval": "reported SetpointRegister(address=5, obj=0) SetpointRegister(address=20, obj=0) "
+                                   "DataType.UINT16 x1+0",
+        "filter_stop_enable": "reported SetpointRegister(address=18, obj=0) SetpointRegister(address=46, obj=0) "
+                              "DataType.BOOL x1+0",
+    },
+    "OPTIMA_314": {
+        **_alarm_bits(114, {1: "filter_ok", **OPTIMA_270_314_ALARMS_114}),
+        **_alarm_bits(115, {**OPTIMA_270_314_ALARMS_115, 8: "alarm_internal_modbus", 9: "alarm_high_pressure",
+                            10: "alarm_low_pressure", 11: "alarm_flow_temperature_error",
+                            12: "alarm_return_temperature_error", 13: "alarm_sensor_t10_error",
+                            14: "alarm_sensor_t11_error"}),
+    },
     "OPTIMA_250": {"bypass_active": "reported DatapointRegister(address=107, obj=0) None DataType.BOOL x1+0"},
     "OPTIMA_251": {"bypass_active": "reported DatapointRegister(address=107, obj=0) None DataType.BOOL x1+0"},
     "OPTIMA_301": {
@@ -484,13 +538,15 @@ def test_at_the_test_level_a_variant_has_every_point_it_had_with_its_candidates_
     assert _used(variant, Level.TEST) == {**POINTS[variant], **CANDIDATES.get(variant, {})}
 
 
-def test_the_candidates_are_those_read_on_no_unit_whose_registers_genvexs_workbook_gives() -> None:
+def test_the_candidates_are_those_read_on_no_unit_and_each_replaces_what_it_was_built_to() -> None:
     found = {variant: {key: point.candidate.replaces for key, point in _resolved(variant, Level.TEST).used.items()
                        if point.candidate is not None} for variant in VARIANTS}
     assert {variant: candidates for variant, candidates in found.items() if candidates} == {
         "OPTIMA_250": {"bypass_active": PointKey.BYPASS_ACTIVE},
         "OPTIMA_251": {"bypass_active": PointKey.BYPASS_ACTIVE},
+        "OPTIMA_270": dict.fromkeys(CANDIDATES["OPTIMA_270"]),
         "OPTIMA_301": {"preheat_enable": None, "min_air_volume": None},
+        "OPTIMA_314": dict.fromkeys(CANDIDATES["OPTIMA_314"]),
     }
 
 
@@ -524,6 +580,43 @@ async def test_at_the_test_level_an_optima_301_reads_and_writes_its_minimum_air_
 async def test_below_the_test_level_an_optima_301_has_neither_preheat_nor_a_minimum_air_volume() -> None:
     async for client, _ in _client(VARIANTS["OPTIMA_301"][1], {}, {16: 1, 20: 30}):
         assert not client.has(PointKey.PREHEAT_ENABLE) and not client.has(PointKey.MIN_AIR_VOLUME)
+
+
+async def test_at_the_test_level_an_optima_270_reads_its_filter_timer_in_months_at_setpoint_5() -> None:
+    """The user manual's EF2 "Filter timer", 0-12 months; an Optima 270 read 3 while its panel
+    showed 3 months (HairingX/nilan_connect#31)."""
+    async for client, simulated in _client(VARIANTS["OPTIMA_270"][1], {}, {5: 3}, Level.TEST):
+        assert _value(client, PointKey.FILTER_REPLACE_INTERVAL) == 3
+        point = client.points[PointKey.FILTER_REPLACE_INTERVAL]
+        assert (point.unit, point.limits) == (Unit.MONTHS, Limits(0, 12, step=1))
+        assert await client.write(PointKey.FILTER_REPLACE_INTERVAL, 6) is True
+        assert [c.items for c in simulated.received(SETPOINT_WRITE)] == [((0, 20, 6),)]
+
+
+async def test_at_the_test_level_an_optima_270_reads_its_filter_stop_at_setpoint_18_and_writes_it_at_46() -> None:
+    """The user manual's EF3 "Filter/stop"; an Optima 270 read 0 while its panel showed Off
+    (HairingX/nilan_connect#31)."""
+    async for client, simulated in _client(VARIANTS["OPTIMA_270"][1], {}, {18: 0}, Level.TEST):
+        assert _value(client, PointKey.FILTER_STOP_ENABLE) is False
+        assert await client.write(PointKey.FILTER_STOP_ENABLE, True) is True
+        assert [c.items for c in simulated.received(SETPOINT_WRITE)] == [((0, 46, 1),)]
+
+
+async def test_below_the_test_level_an_optima_270_has_neither_a_filter_timer_nor_a_filter_stop() -> None:
+    async for client, _ in _client(VARIANTS["OPTIMA_270"][1], {}, {5: 3, 18: 0}):
+        assert not client.has(PointKey.FILTER_REPLACE_INTERVAL) and not client.has(PointKey.FILTER_STOP_ENABLE)
+
+
+async def test_at_the_test_level_an_optima_270_reads_the_alarm_bits_material_published_online_gives() -> None:
+    async for client, _ in _client(VARIANTS["OPTIMA_270"][1], {114: 1 << 2 | 1 << 15, 115: 1 | 1 << 7}, {},
+                                   Level.TEST):
+        assert _value(client, PointKey.FILTER_OK) is True
+        assert _value(client, PointKey.ALARM_EXTERNAL_STOP) is True
+        assert _value(client, PointKey.ALARM_SENSOR_T1_ERROR) is False
+        assert _value(client, PointKey.ALARM_EXTRACT_FAN_ERROR) is True
+        assert _value(client, PointKey.ALARM_FROST_FAILURE) is True
+        assert _value(client, PointKey.ALARM_FIRE_DAMPER_1_ERROR) is False
+        assert _value(client, PointKey.ALARM_ROTOR) is True
 
 
 # =================================================================== through a simulated gateway
@@ -639,7 +732,7 @@ async def test_an_alarm_code_stays_the_code_and_its_alarm_is_a_key_of_its_own() 
 
 
 async def test_an_optimas_alarm_bits_are_alarms_of_their_own_with_the_filter_as_filter_ok() -> None:
-    async for client, _ in _client(VARIANTS["OPTIMA_270"][1], {114: 0b11, 115: 1 << 6}, {}):
+    async for client, _ in _client(VARIANTS["OPTIMA_270"][1], {114: 0b110, 115: 1 << 7}, {}, Level.TEST):
         assert _value(client, PointKey.FILTER_OK) is False
         assert _value(client, PointKey.ALARM_EXTERNAL_STOP) is True
         assert _value(client, PointKey.ALARM_ROTOR) is True

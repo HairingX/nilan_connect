@@ -59,8 +59,12 @@ like any other, and its source is named on its line in the model.
 | Controller | Candidate | Replaces | Source |
 |---|---|---|---|
 | Optima 250, 251 | `bypass_active` at datapoint 107, "Bypass ON/OFF" | `bypass_active` at datapoint 104, the bypass's opening, 0-100 % | Genvex's register workbook |
+| Optima 270 | Every alarm bit of datapoints 114 and 115 but the filter's, such as `alarm_external_stop` at bit 2 of 114 | - | Material published online |
+| Optima 270 | `filter_replace_interval` at setpoint 5, in months, the user manual's EF2 "Filter timer" | - | The user manual; the setpoint read once on a unit, at its default |
+| Optima 270 | `filter_stop_enable` at setpoint 18, the user manual's EF3 "Filter/stop" | - | The user manual; the setpoint from material published online |
 | Optima 301 | `preheat_enable` at setpoint 16, "Preheat (on/off)" | - | Genvex's register workbook |
 | Optima 301 | `min_air_volume` at setpoint 20, "Min air volume (%)" | - | Genvex's register workbook; the Optima 312's user manual, item 24 |
+| Optima 314 | Every alarm bit of datapoints 114 and 115, `filter_ok` at bit 1 of 114 included | - | Material published online, which gives it the Optima 270's layout |
 
 Genvex's register workbook was posted on the
 [OpenEnergyMonitor forum](https://community.openenergymonitor.org/t/reverse-engineer-heatpump-genvex-combi-185/15992/46).
