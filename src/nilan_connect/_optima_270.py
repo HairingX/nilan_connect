@@ -33,37 +33,39 @@ from ._shared import (
     ZEROS,
 )
 
-# The alarm bits, as found in material published online. The filter alarm's bit is set while the
-# filter must be changed, so it is `filter_ok` inverted, as every controller has that key.
-# reported: the layout superrob/genvexconnect derived from datapoint 38 on units
-# (https://github.com/superrob/genvexconnect/issues/22); on datapoints 114 and 115 a running unit
-# with no alarm on its panel reads an external stop in it
-# (https://github.com/HairingX/nilan_connect/issues/31), so it is not taken as read on a unit.
+# Datapoint 114's bit 1 is set while the filter must be changed, so it is `filter_ok` inverted, as
+# every controller has that key. Measured on an Optima 270 by an owner
+# (https://github.com/HairingX/nilan_connect/issues/31): resetting the filter on the panel took 114
+# from 2 to 0, while bit 0 and datapoint 115 never moved.
+FILTER_ALARM_270 = alarm_bit(PointKey.FILTER_OK, 114, 1, inverted=True)
+
+# The other alarm bits, as found in material published online; none has been read set on a unit.
+# Datapoint 114's bit 0 is in none of it.
 ALARMS_270: tuple[Point[bool], ...] = (
-    alarm_bit(PointKey.FILTER_OK, 114, 0, inverted=True),
-    alarm_bit(PointKey.ALARM_EXTERNAL_STOP, 114, 1),
-    alarm_bit(PointKey.ALARM_SENSOR_T1_ERROR, 114, 2),
-    alarm_bit(PointKey.ALARM_SENSOR_T2_ERROR, 114, 3),
-    alarm_bit(PointKey.ALARM_SENSOR_T3_ERROR, 114, 4),
-    alarm_bit(PointKey.ALARM_SENSOR_T4_ERROR, 114, 5),
-    alarm_bit(PointKey.ALARM_SENSOR_T5_ERROR, 114, 6),
-    alarm_bit(PointKey.ALARM_SENSOR_T6_ERROR, 114, 7),
-    alarm_bit(PointKey.ALARM_SENSOR_T7_ERROR, 114, 8),
-    alarm_bit(PointKey.ALARM_SENSOR_T8_ERROR, 114, 9),
-    alarm_bit(PointKey.ALARM_SENSOR_T9_ERROR, 114, 10),
-    alarm_bit(PointKey.ALARM_HUMIDITY_SENSOR_ERROR, 114, 11),
-    alarm_bit(PointKey.ALARM_FIRE_TEST_ERROR, 114, 12),
-    alarm_bit(PointKey.ALARM_SUPPLY_FAN_ERROR, 114, 13),
-    alarm_bit(PointKey.ALARM_EXTRACT_FAN_ERROR, 114, 14),
-    alarm_bit(PointKey.ALARM_FROST_FAILURE, 114, 15),
-    alarm_bit(PointKey.ALARM_FIRE_DAMPER_1_ERROR, 115, 0),
-    alarm_bit(PointKey.ALARM_FIRE_DAMPER_2_ERROR, 115, 1),
-    alarm_bit(PointKey.ALARM_FIRE_DAMPER_3_ERROR, 115, 2),
-    alarm_bit(PointKey.ALARM_FIRE_DAMPER_4_ERROR, 115, 3),
-    alarm_bit(PointKey.ALARM_FIRE_BOX_1_ERROR, 115, 4),
-    alarm_bit(PointKey.ALARM_FIRE_BOX_2_ERROR, 115, 5),
-    alarm_bit(PointKey.ALARM_ROTOR, 115, 6),
+    alarm_bit(PointKey.ALARM_EXTERNAL_STOP, 114, 2),
+    alarm_bit(PointKey.ALARM_SENSOR_T1_ERROR, 114, 3),
+    alarm_bit(PointKey.ALARM_SENSOR_T2_ERROR, 114, 4),
+    alarm_bit(PointKey.ALARM_SENSOR_T3_ERROR, 114, 5),
+    alarm_bit(PointKey.ALARM_SENSOR_T4_ERROR, 114, 6),
+    alarm_bit(PointKey.ALARM_SENSOR_T5_ERROR, 114, 7),
+    alarm_bit(PointKey.ALARM_SENSOR_T6_ERROR, 114, 8),
+    alarm_bit(PointKey.ALARM_SENSOR_T7_ERROR, 114, 9),
+    alarm_bit(PointKey.ALARM_SENSOR_T8_ERROR, 114, 10),
+    alarm_bit(PointKey.ALARM_SENSOR_T9_ERROR, 114, 11),
+    alarm_bit(PointKey.ALARM_HUMIDITY_SENSOR_ERROR, 114, 12),
+    alarm_bit(PointKey.ALARM_FIRE_TEST_ERROR, 114, 13),
+    alarm_bit(PointKey.ALARM_SUPPLY_FAN_ERROR, 114, 14),
+    alarm_bit(PointKey.ALARM_EXTRACT_FAN_ERROR, 114, 15),
+    alarm_bit(PointKey.ALARM_FROST_FAILURE, 115, 0),
+    alarm_bit(PointKey.ALARM_FIRE_DAMPER_1_ERROR, 115, 1),
+    alarm_bit(PointKey.ALARM_FIRE_DAMPER_2_ERROR, 115, 2),
+    alarm_bit(PointKey.ALARM_FIRE_DAMPER_3_ERROR, 115, 3),
+    alarm_bit(PointKey.ALARM_FIRE_DAMPER_4_ERROR, 115, 4),
+    alarm_bit(PointKey.ALARM_FIRE_BOX_1_ERROR, 115, 5),
+    alarm_bit(PointKey.ALARM_FIRE_BOX_2_ERROR, 115, 6),
+    alarm_bit(PointKey.ALARM_ROTOR, 115, 7),
 )
+"""The Optima 270's alarm bits but the filter's."""
 
 
 OPTIMA_270 = MicroNabtoModel(
@@ -99,13 +101,24 @@ OPTIMA_270 = MicroNabtoModel(
             optima_270_setting(PointKey.TEMP_BYPASS_FAN_INCREASE_OFFSET, 58, Limits(0, 5, step=0.1),
                                data_type=DataType.INT16, scale=0.1, unit=Unit.CELSIUS),
             optima_270_setting(PointKey.BOOST_TIME, 70, Limits(1, 120, step=1), unit=Unit.MINUTES),
-        ), reported=(
-            *ALARMS_270,
-            # reported: the user manual's EF1 counter, "days since the last filter reset"; two owners
-            # see it count to about 90 and then stay at 250 once a change is due
-            # (https://github.com/superrob/genvexconnect/issues/52,
-            # https://github.com/superrob/genvexconnect/issues/45)
+            FILTER_ALARM_270,
+            # The user manual's EF1 counter, "days since the last filter reset", which the reset sets
+            # to 0. Measured on an Optima 270 by an owner
+            # (https://github.com/HairingX/nilan_connect/issues/31): the panel's filter reset took it
+            # from 250 to 0. Owners report that it stays at 250 once a change is due.
             setpoint_reading(PointKey.FILTER_REPLACE_TIME_AGO, 100, unit=Unit.DAYS),
+        )),
+        section(candidates=(
+            *ALARMS_270,
+            # The user manual's EF2 "Filter timer": the months until the filter alert, 0-12, 0 turning
+            # it off. An owner's unit read 3 while its panel showed 3 months, the default
+            # (https://github.com/HairingX/nilan_connect/issues/31): one value, not yet seen to change.
+            optima_270_setting(PointKey.FILTER_REPLACE_INTERVAL, 5, Limits(0, 12, step=1), unit=Unit.MONTHS),
+            # The user manual's EF3 "Filter/stop": on, the unit stops 14 days after the filter alert if
+            # the filter has not been changed. Reported online as holding register 18 of the same
+            # controller; an owner's unit read 0 while its panel showed Off
+            # (https://github.com/HairingX/nilan_connect/issues/31), which tells nothing of 1.
+            optima_270_switch(PointKey.FILTER_STOP_ENABLE, 18),
         )),
     ),
     poll_intervals={

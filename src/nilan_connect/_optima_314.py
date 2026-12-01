@@ -33,8 +33,10 @@ from ._shared import (
     ZEROS,
 )
 
-# The alarm bits, as found in material published online. The filter alarm's bit is set while the
-# filter must be changed, so it is `filter_ok` inverted, as every controller has that key.
+# The alarm bits, as found in material published online: the Optima 270's layout, with the heat
+# pump's in datapoint 115 in place of the 270's frost and rotor bits. The filter alarm's bit is set
+# while the filter must be changed, so it is `filter_ok` inverted, as every controller has that key.
+# An Optima 270 was measured to set that bit, but no bit has been read on a 314.
 ALARMS_314: tuple[Point[bool], ...] = (
     alarm_bit(PointKey.FILTER_OK, 114, 1, inverted=True),
     alarm_bit(PointKey.ALARM_EXTERNAL_STOP, 114, 2),
@@ -91,7 +93,6 @@ OPTIMA_314 = MicroNabtoModel(
             state(PointKey.HEAT_PUMP_ACTIVE, 75),
             reading(PointKey.ALARM_BITS, 114),
             reading(PointKey.ALARM_BITS_HIGH, 115),
-            *ALARMS_314,
             optima_target(1, write_address=optima_write_address(1)),
             optima_270_switch(PointKey.REHEAT_ENABLE, 3),
             optima_270_switch(PointKey.HUMIDITY_CONTROL_ENABLE, 6),
@@ -99,14 +100,15 @@ OPTIMA_314 = MicroNabtoModel(
             optima_270_switch(PointKey.BOOST_ENABLE, 30),
             command(PointKey.FILTER_REPLACE_RESET, 110),
             optima_270_setting(PointKey.BOOST_TIME, 70, Limits(1, 120, step=1), unit=Unit.MINUTES),
-            # reported: the Optima 270's register, whose layout the 314's follows (genvexnabto's
-            # FILTER_DAYS); the user manual's EF1 counter, "days since last filterreset". That it stays
-            # at 250 once a change is due is known from Optima 270s
-            # (https://github.com/superrob/genvexconnect/issues/52); not read on a 314
+            # reported: the Optima 270's register, whose layout the 314's follows, as material
+            # published online gives it; the user manual's EF1 counter, "days since last filterreset".
+            # That it stays at 250 once a change is due is reported by owners of Optima 270s; not read
+            # on a 314
             setpoint_reading(PointKey.FILTER_REPLACE_TIME_AGO, 100, unit=Unit.DAYS),
             optima_270_setting(PointKey.TEMP_HOTWATER, 122, Limits(0, 55, step=0.1), data_type=DataType.INT16,
                                scale=0.1, unit=Unit.CELSIUS),
         )),
+        section(candidates=ALARMS_314),
     ),
     poll_intervals={
         PollRate.FAST: FAST_INTERVAL,
@@ -121,8 +123,9 @@ OPTIMA_314 = MicroNabtoModel(
     answer_wait=ANSWER_WAIT,
     later_answer_wait=LATER_ANSWER_WAIT,
     zeros=ZEROS,
-    # guess: its gateway is built in as the Optima 270's is (genvexnabto's README), and an Optima 270's
-    # answered 0x01 to every write it took (HairingX/modbus_event_connect#37); not measured on a 314
+    # guess: material published online says its gateway is built in as the Optima 270's is, and an
+    # Optima 270's answered 0x01 to every write it took (HairingX/modbus_event_connect#37); not
+    # measured on a 314
     write_taken=frozenset({0, 1}),
 )
 """Genvex's Optima 314, as its gateway is talked to over micro_nabto."""

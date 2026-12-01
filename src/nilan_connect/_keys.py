@@ -237,6 +237,8 @@ class PointKey:
     """How long between filter changes, where a controller chooses from fixed periods."""
     FILTER_ALARM_ON_PANEL = Key("filter_alarm_on_panel", bool)
     """Whether the filter alarm is shown on the control panel."""
+    FILTER_STOP_ENABLE = Key("filter_stop_enable", bool)
+    """Whether the unit stops when its filter has not been changed a set time after the filter alarm."""
     FILTER_REPLACE_RESET = Key("filter_replace_reset", bool)
     """Written to tell the unit its filter has been changed."""
 
