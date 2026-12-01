@@ -173,9 +173,7 @@ def test_a_models_points_are_every_point_it_declares_at_any_level(model: MicroNa
 
 
 def test_the_points_of_a_model_with_candidates_hold_them_beside_the_points_they_replace() -> None:
-    candidate = section(candidates=[state(PointKey.BYPASS_ACTIVE, 106, replaces=PointKey.BYPASS_ACTIVE)])
-    model = dataclasses.replace(OPTIMA_250, sections=(*OPTIMA_250.sections, candidate))
-    bypass = [point for point in model_points(model) if point.key == PointKey.BYPASS_ACTIVE]
+    bypass = [point for point in model_points(OPTIMA_250) if point.key == PointKey.BYPASS_ACTIVE]
     assert [point.candidate for point in bypass] == [None, Candidate(replaces=PointKey.BYPASS_ACTIVE)]
     assert {point.certainty for point in model_points(CTS602)} == set(Certainty)
 
@@ -509,6 +507,7 @@ OPTIMA_79250_ALARMS = {0: "alarm_external_stop", 2: "alarm_high_pressure", 3: "a
 gives them, by bit."""
 
 OPTIMA_250_CANDIDATES = {
+    "bypass_active": "reported DatapointRegister(address=107, obj=0) None DataType.BOOL x1+0",
     **_alarm_bits(101, {7: "alarm_sensor_error"}),
     "panel_reheat_enable": _setpoint("reported", 102, 102, "DataType.BOOL"),
     "party_timer": _setpoint("reported", 106, 106, "DataType.UINT16"),
@@ -596,7 +595,7 @@ def test_the_candidates_are_those_read_on_no_unit_and_each_replaces_what_it_was_
     found = {variant: {key: point.candidate.replaces for key, point in _resolved(variant, Level.TEST).used.items()
                        if point.candidate is not None} for variant in VARIANTS}
     assert {variant: candidates for variant, candidates in found.items() if candidates} == {
-        variant: {key: PointKey.BYPASS_ACTIVE if (variant, key) == ("OPTIMA_260", "bypass_active") else None
+        variant: {key: PointKey.BYPASS_ACTIVE if key == "bypass_active" else None
                   for key in candidates} for variant, candidates in CANDIDATES.items()}
 
 
@@ -611,12 +610,14 @@ async def test_at_the_test_level_an_optima_260s_bypass_is_open_by_bit_10_of_data
 
 
 @pytest.mark.parametrize("variant", ["OPTIMA_250", "OPTIMA_251"])
-async def test_an_optima_250s_bypass_is_open_by_its_on_off_datapoint_107(variant: str) -> None:
+async def test_at_the_test_level_an_optima_250s_bypass_is_open_by_its_on_off_datapoint_107(variant: str) -> None:
     """Genvex's workbook and its Modbus document for the OPT250 controller: 3x0107 "Bypass ON/OFF";
     3x0104 is the bypass's opening, 0-100 %."""
-    async for client, _ in _client(VARIANTS[variant][1], {104: 63, 107: 0}, {}):
+    async for client, _ in _client(VARIANTS[variant][1], {104: 63, 107: 0}, {}, Level.TEST):
         assert _value(client, PointKey.BYPASS_ACTIVE) is False
         assert _value(client, PointKey.BYPASS_POSITION) == 63
+    async for client, _ in _client(VARIANTS[variant][1], {104: 63, 107: 0}, {}):
+        assert _value(client, PointKey.BYPASS_ACTIVE) is True
 
 
 async def test_an_optima_301_reads_and_writes_its_preheat_at_setpoint_16() -> None:

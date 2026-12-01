@@ -55,9 +55,8 @@ OPTIMA_250_POINTS: tuple[Point[Any], ...] = (
     reading(PointKey.HUMIDITY_TARGET, 11, data_type=DataType.INT16, unit=Unit.PERCENT),
     # reported: the workbook's 3x0106 "Humidity FAN control +/-", 0-200 for -100 to 100 %
     reading(PointKey.HUMIDITY_FAN_CORRECTION, 106, offset=-100, unit=Unit.PERCENT),
-    # reported: the workbook's 3x0107 "Bypass ON/OFF"; 3x0104 is the bypass's opening, 0-100 %,
-    # which reads as open at any opening
-    state(PointKey.BYPASS_ACTIVE, 107),
+    # reported: read as open at any opening of 3x0104, as it is read through the gateway
+    state(PointKey.BYPASS_ACTIVE, 104),
     optima_rpm(PointKey.FAN_RPM_SUPPLY, 108),
     optima_rpm(PointKey.FAN_RPM_EXTRACT, 109),
     switch(PointKey.PREHEAT_ENABLE, 1),
@@ -82,6 +81,10 @@ OPTIMA_250_POINTS: tuple[Point[Any], ...] = (
 
 OPTIMA_250_CANDIDATES: tuple[Point[Any], ...] = (
     SENSOR_ALARM_79250,
+    # Not read on a 250 or 251 yet. Genvex's register workbook, sheets 'Optima 250' A59 and
+    # 'Optima 251' A73, and its Modbus document for the OPT250: 3x0107 "Bypass ON/OFF", 0=OFF, 1=ON.
+    # The gateway is known to number the controller's registers alike only up to 3x0106.
+    state(PointKey.BYPASS_ACTIVE, 107, replaces=PointKey.BYPASS_ACTIVE),
     # Not read on a 250 or 251 yet. Genvex's register workbook, sheet 'Optima 250' A134, 4x0102
     # "Function K3 Heat ON", 0-1; the user manual's key K3 switches the reheating on and off, as
     # its user menu item 03, setpoint 2, does too.
