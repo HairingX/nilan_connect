@@ -26,7 +26,10 @@ Not found:
   for their menus, setting ranges and sensor names. A Genvex register workbook with a sheet for
   the Optima 250, 251, 260, 301, 310 and 311-312 was posted on the
   [OpenEnergyMonitor forum](https://community.openenergymonitor.org/t/reverse-engineer-heatpump-genvex-combi-185/15992/46),
-  without saying where it came from; the models cite it.
+  without saying where it came from; the models cite it. Genvex's Modbus document for the OPT250
+  controller ("Modbus communication, Optima250, Design Panel SW 3.1", 20.11.2014), found in
+  material published online, gives the Optima 250's registers as the workbook does and names its
+  alarm bits; the models cite it too.
 - **Optima 301**: the user manual's download link on genvex.com answered 404 on 2026-09-27.
 
 ## Extracts

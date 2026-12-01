@@ -15,6 +15,7 @@ from ._optima import (
     optima_270_fan_level,
     optima_270_setting,
     optima_270_switch,
+    optima_fan_preset_readings,
     optima_percent,
     optima_rpm,
     optima_target,
@@ -108,7 +109,16 @@ OPTIMA_314 = MicroNabtoModel(
             optima_270_setting(PointKey.TEMP_HOTWATER, 122, Limits(0, 55, step=0.1), data_type=DataType.INT16,
                                scale=0.1, unit=Unit.CELSIUS),
         )),
-        section(candidates=ALARMS_314),
+        section(candidates=(
+            *ALARMS_314,
+            # Not read on a 314 yet. The user manual's EB1 to EB8, read at the Optima 270's setpoints
+            # 8 to 15 by material published online, which calls the 314 untested; only read, as the
+            # 270's gateway does not take writes to them.
+            *optima_fan_preset_readings(),
+            # The user manual's EF2 "Filter timer", 0-12 months, 0 turning it off, at the Optima
+            # 270's setpoint, which no 314 has been read at.
+            optima_270_setting(PointKey.FILTER_REPLACE_INTERVAL, 5, Limits(0, 12, step=1), unit=Unit.MONTHS),
+        )),
     ),
     poll_intervals={
         PollRate.FAST: FAST_INTERVAL,

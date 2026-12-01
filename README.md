@@ -58,13 +58,27 @@ like any other, and its source is named on its line in the model.
 
 | Controller | Candidate | Replaces | Source |
 |---|---|---|---|
-| Optima 250, 251 | `bypass_active` at datapoint 107, "Bypass ON/OFF" | `bypass_active` at datapoint 104, the bypass's opening, 0-100 % | Genvex's register workbook |
+| Optima 250, 251 | `alarm_sensor_error` at bit 7 of datapoint 101 | - | Material published online; Genvex's Modbus document for the OPT250 controller leaves the bit unnamed |
+| Optima 250, 251 | `panel_reheat_enable` at setpoint 102, "Function K3 Heat ON", and `party_timer` at setpoint 106, "Function K2 Timer" | - | Genvex's register workbook; the user manual's keys K3 and K2, which overlap other settings |
+| Optima 251, 301, 312 | Every alarm bit of datapoint 101 but the filter's, such as `alarm_external_stop` at bit 0 | - | Genvex's Modbus document for the OPT250 controller, which names them for the Optima 250 alone |
+| Optima 251 | `alarm_fire_damper_1_error` to `_4_error` at bits 0, 1, 3 and 4 of datapoint 16, and `alarm_fire_test_error` at bit 7 of datapoint 17, "Test OK", the other way round | - | Genvex's register workbook, whose bits skip bit 2 |
+| Optima 251, 260 | `temp_reheat` at setpoint 36 (251) or 37 (260), "Eftervarme (°C)", 15-40 °C | - | Genvex's register workbook; the user manuals call the item an offset from the target temperature |
+| Optima 251 | `damper_test_hour` at setpoint 44, 0-23 | - | Genvex's register workbook; the user manual gives 1-24 |
+| Optima 250, 251 | `bypass_active` at datapoint 107, "Bypass ON/OFF" | `bypass_active` at datapoint 104, the bypass's opening, 0-100 % | Genvex's register workbook and its Modbus document for the OPT250 controller |
+| Optima 260 | `bypass_active` at bit 10 of datapoint 15, "Bypass ON/OFF" | `bypass_active` at datapoint 11, the bypass's opening, 0-100 % | Genvex's register workbook, which names bit 1 alike |
+| Optima 260 | `temp_room` at datapoint 1, T2 | - | Genvex's register workbook; the user manual does not let the room be used for regulation |
+| Optima 260 | `reheat_enable` at setpoint 1, "Heat valg (on/off)" | - | Genvex's register workbook, by its place: the user manual's item 03, "Eftervarme" |
+| Optima 260 | `preheat_enable` at setpoint 3, "Forvarme (on/off)" | - | Genvex's register workbook, 0-1; the user manual gives 0-2 |
+| Optima 260 | `demand_control` at setpoint 46, "CO2 control", 0-100 % | - | Genvex's register workbook, which shows it 0-1; the user manual's item 49, "Behovsstyring" |
 | Optima 270 | Every alarm bit of datapoints 114 and 115 but the filter's, such as `alarm_external_stop` at bit 2 of 114 | - | Material published online |
 | Optima 270 | `filter_replace_interval` at setpoint 5, in months, the user manual's EF2 "Filter timer" | - | The user manual; the setpoint read once on a unit, at its default |
 | Optima 270 | `filter_stop_enable` at setpoint 18, the user manual's EF3 "Filter/stop" | - | The user manual; the setpoint from material published online |
-| Optima 301 | `preheat_enable` at setpoint 16, "Preheat (on/off)" | - | Genvex's register workbook |
-| Optima 301 | `min_air_volume` at setpoint 20, "Min air volume (%)" | - | Genvex's register workbook; the Optima 312's user manual, item 24 |
+| Optima 270 | `fan_level_timer_enable` at setpoint 4 (A4), `fan_level_timer` at 17 (A5), `control_sensor` at 19 (EC3), `temp_preheat` at 20 (ED2) and `bypass_min_time` at 59 (EE5) | - | The user manual; the holding registers from material published online, read over Modbus RTU wired to the controller, not through a gateway |
+| Optima 301 | `aux_relay_r9_function` at setpoint 23, "Aux. relay R9", 0-6 | - | Genvex's register workbook; the other Optimas' user manuals name 0-5 |
+| Optima 301 | `temp_cooling_outdoor_min` at setpoint 32, "Min external cool (°C)" | - | Genvex's register workbook alone |
 | Optima 314 | Every alarm bit of datapoints 114 and 115, `filter_ok` at bit 1 of 114 included | - | Material published online, which gives it the Optima 270's layout |
+| Optima 314 | The fans' speeds at each level, such as `fan_level1_supply_preset` at setpoint 10, only read | - | The user manual's EB1 to EB8, at the Optima 270's setpoints 8 to 15 |
+| Optima 314 | `filter_replace_interval` at setpoint 5, in months, the user manual's EF2 "Filter timer" | - | The user manual, at the Optima 270's setpoint |
 
 Genvex's register workbook was posted on the
 [OpenEnergyMonitor forum](https://community.openenergymonitor.org/t/reverse-engineer-heatpump-genvex-combi-185/15992/46).
@@ -217,7 +231,9 @@ A value outside the limits Nilan's manual gives is refused before anything is se
 
 The gateway answers a write with a status. A CTS400's gateway answered 0 to a write it took; an
 Optima 270's gateway answered 0x01 to every write it took, so its model takes either as taken.
-An Optima 314 takes either too, a guess: its gateway is built in as the Optima 270's is. The
+An Optima 314 takes either too, a guess: its gateway is built in as the Optima 270's is. An
+Optima 270's fan speeds at each level are only read: material published online found that its
+gateway does not take writes to them. The
 other models take 0 alone, a guess. A CTS400's gateway answered some writes with a status
 saying it did not take them, and took the same write on a later try. A write answered with a
 status its model does not take is sent again every half second, for up to 15 seconds after it was
@@ -255,7 +271,8 @@ Controllers share a key wherever a value means the same.
 A value with named states is an `IntEnum`, one for all controllers: `Alarm`, `OperationState`,
 `OperationMode`, `Weekday`, `HeatSource`, `CompressorPriority`, `CoolingSetpoint`,
 `AirExchangeMode`, `ControlSensor`, `CentralHeatMode`, `CirculationPumpMode`, `ServiceMode`,
-`DamperTestState`, `FilterReplaceInterval` and `ExtraSensor`. Each controller maps its own numbers onto them, so a state means the same
+`DamperTestState`, `FilterReplaceInterval`, `ExtraSensor`, `AuxRelayFunction` and
+`MinAirVolumeMode`. Each controller maps its own numbers onto them, so a state means the same
 whichever controller reports it: a CTS400's alarm 1 and a CTS602's alarm 19 are both
 `Alarm.CHANGE_FILTER`.
 

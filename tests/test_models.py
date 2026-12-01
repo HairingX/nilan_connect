@@ -26,9 +26,12 @@ from nilan_connect import (
     OPTIMA_312,
     OPTIMA_314,
     Alarm,
+    AuxRelayFunction,
     Candidate,
     Certainty,
     Client,
+    CompressorPriority,
+    ControlSensor,
     ElectricCoil,
     FilterReplaceInterval,
     MODELS,
@@ -36,6 +39,7 @@ from nilan_connect import (
     Level,
     Limits,
     MicroNabtoModel,
+    MinAirVolumeMode,
     ModelError,
     OperationState,
     Point,
@@ -308,9 +312,10 @@ def test_every_kind_of_point_can_be_built_to_replace_another(built: Point[Any]) 
 
 
 def test_a_model_refuses_a_candidate_replacing_a_point_it_does_not_have() -> None:
-    """An Optima 301 has no reheat switch."""
-    candidate = section(candidates=[switch(PointKey.REHEAT_ENABLE, 16, replaces=PointKey.REHEAT_ENABLE)])
-    with pytest.raises(ModelError, match="reheat_enable"):
+    """An Optima 301 has no humidity control switch."""
+    candidate = section(candidates=[
+        switch(PointKey.HUMIDITY_CONTROL_ENABLE, 16, replaces=PointKey.HUMIDITY_CONTROL_ENABLE)])
+    with pytest.raises(ModelError, match="humidity_control_enable"):
         dataclasses.replace(OPTIMA_301, sections=(*OPTIMA_301.sections, candidate))
 
 
@@ -390,8 +395,8 @@ async def test_a_cts602s_filter_interval_is_one_of_the_manuals_periods(variant: 
 def test_an_optima_301_neither_reads_nor_writes_its_minimum_air_volume_as_preheat() -> None:
     """Genvex's workbook gives setpoint 20 as "24) Min air volume (%)"; preheat is setpoint 16."""
     at_20 = [point.key for point in _points("OPTIMA_301") if SetpointRegister(20) in (point.read, point.write)]
-    assert at_20 == []
-    assert PointKey.PREHEAT_ENABLE not in {point.key for point in _points("OPTIMA_301")}
+    assert at_20 == [PointKey.MIN_AIR_VOLUME]
+    assert _point("OPTIMA_301", PointKey.PREHEAT_ENABLE).read == SetpointRegister(16)
 
 
 def test_an_optima_301s_cooling_setting_is_3_to_10_c_in_tenths() -> None:
@@ -489,14 +494,44 @@ OPTIMA_270_314_ALARMS_115 = {
     4: "alarm_fire_damper_4_error", 5: "alarm_fire_box_1_error", 6: "alarm_fire_box_2_error"}
 """The alarm bits of datapoint 115 material published online gives an Optima 270 and 314, by bit."""
 
+def _setpoint(certainty: str, read: int | None, write: int | None, data_type: str, scale: str = "x1+0") -> str:
+    """How a setpoint candidate is described, from its read and write addresses."""
+    described = [f"SetpointRegister(address={address}, obj=0)" if address is not None else "None"
+                 for address in (read, write)]
+    return f"{certainty} {described[0]} {described[1]} {data_type} {scale}"
+
+
+OPTIMA_79250_ALARMS = {0: "alarm_external_stop", 2: "alarm_high_pressure", 3: "alarm_frost_failure",
+                       4: "alarm_panel_communication", 5: "alarm_external_filter", 6: "alarm_fan_error"}
+"""Datapoint 101's alarm bits but the filter's, as Genvex's Modbus document for the OPT250 controller
+gives them, by bit."""
+
+OPTIMA_250_CANDIDATES = {
+    "bypass_active": "reported DatapointRegister(address=107, obj=0) None DataType.BOOL x1+0",
+    **_alarm_bits(101, {7: "alarm_sensor_error"}),
+    "panel_reheat_enable": _setpoint("reported", 102, 102, "DataType.BOOL"),
+    "party_timer": _setpoint("reported", 106, 106, "DataType.UINT16"),
+}
+"""What an Optima 250 and 251 are tried with at the Test level."""
+
+OPTIMA_270_314_PRESETS = {
+    key: _setpoint("reported", address, None, "DataType.UINT16") for address, key in enumerate((
+        "fan_level4_supply_preset", "fan_level4_extract_preset", "fan_level1_supply_preset",
+        "fan_level2_supply_preset", "fan_level3_supply_preset", "fan_level1_extract_preset",
+        "fan_level2_extract_preset", "fan_level3_extract_preset"), start=8)}
+"""The fans' speeds an Optima 270 and 314 have at setpoints 8 to 15, which are only read."""
+
 CANDIDATES: dict[str, dict[str, str]] = {
     "OPTIMA_270": {
         **_alarm_bits(114, OPTIMA_270_314_ALARMS_114),
         **_alarm_bits(115, {0: "alarm_frost_failure", **OPTIMA_270_314_ALARMS_115, 7: "alarm_rotor"}),
-        "filter_replace_interval": "reported SetpointRegister(address=5, obj=0) SetpointRegister(address=20, obj=0) "
-                                   "DataType.UINT16 x1+0",
-        "filter_stop_enable": "reported SetpointRegister(address=18, obj=0) SetpointRegister(address=46, obj=0) "
-                              "DataType.BOOL x1+0",
+        "filter_replace_interval": _setpoint("reported", 5, 20, "DataType.UINT16"),
+        "filter_stop_enable": _setpoint("reported", 18, 46, "DataType.BOOL"),
+        "fan_level_timer_enable": _setpoint("reported", 4, 18, "DataType.BOOL"),
+        "fan_level_timer": _setpoint("reported", 17, 44, "DataType.UINT16"),
+        "control_sensor": _setpoint("reported", 19, 48, "DataType.UINT16"),
+        "temp_preheat": _setpoint("reported", 20, 50, "DataType.UINT16", "x0.1-15"),
+        "bypass_min_time": _setpoint("reported", 59, 128, "DataType.UINT16"),
     },
     "OPTIMA_314": {
         **_alarm_bits(114, {1: "filter_ok", **OPTIMA_270_314_ALARMS_114}),
@@ -504,15 +539,33 @@ CANDIDATES: dict[str, dict[str, str]] = {
                             10: "alarm_low_pressure", 11: "alarm_flow_temperature_error",
                             12: "alarm_return_temperature_error", 13: "alarm_sensor_t10_error",
                             14: "alarm_sensor_t11_error"}),
+        **OPTIMA_270_314_PRESETS,
+        "filter_replace_interval": _setpoint("reported", 5, 20, "DataType.UINT16"),
     },
-    "OPTIMA_250": {"bypass_active": "reported DatapointRegister(address=107, obj=0) None DataType.BOOL x1+0"},
-    "OPTIMA_251": {"bypass_active": "reported DatapointRegister(address=107, obj=0) None DataType.BOOL x1+0"},
+    "OPTIMA_250": OPTIMA_250_CANDIDATES,
+    "OPTIMA_251": {
+        **_alarm_bits(101, OPTIMA_79250_ALARMS),
+        **OPTIMA_250_CANDIDATES,
+        **_alarm_bits(16, {0: "alarm_fire_damper_1_error", 1: "alarm_fire_damper_2_error",
+                           3: "alarm_fire_damper_3_error", 4: "alarm_fire_damper_4_error"}),
+        **_alarm_bits(17, {7: "alarm_fire_test_error"}),
+        "temp_reheat": _setpoint("reported", 36, 36, "DataType.UINT16", "x0.1+15"),
+        "damper_test_hour": _setpoint("reported", 44, 44, "DataType.UINT16"),
+    },
+    "OPTIMA_260": {
+        "temp_room": "reported DatapointRegister(address=1, obj=0) None DataType.INT16 x0.1-30",
+        "reheat_enable": _setpoint("reported", 1, 1, "DataType.BOOL"),
+        "preheat_enable": _setpoint("reported", 3, 3, "DataType.BOOL"),
+        "temp_reheat": _setpoint("reported", 37, 37, "DataType.UINT16", "x0.1+15"),
+        "demand_control": _setpoint("reported", 46, 46, "DataType.UINT16"),
+        **_alarm_bits(15, {10: "bypass_active"}),
+    },
     "OPTIMA_301": {
-        "preheat_enable": "reported SetpointRegister(address=16, obj=0) SetpointRegister(address=16, obj=0) "
-                          "DataType.BOOL x1+0",
-        "min_air_volume": "reported SetpointRegister(address=20, obj=0) SetpointRegister(address=20, obj=0) "
-                          "DataType.UINT16 x1+0",
+        **_alarm_bits(101, {**OPTIMA_79250_ALARMS, 7: "alarm_sensor_error"}),
+        "aux_relay_r9_function": _setpoint("reported", 23, 23, "DataType.UINT16"),
+        "temp_cooling_outdoor_min": _setpoint("reported", 32, 32, "DataType.UINT16"),
     },
+    "OPTIMA_312": _alarm_bits(101, {**OPTIMA_79250_ALARMS, 7: "alarm_sensor_error"}),
 }
 """What each variant's candidates put in place at the Test level."""
 
@@ -542,17 +595,24 @@ def test_the_candidates_are_those_read_on_no_unit_and_each_replaces_what_it_was_
     found = {variant: {key: point.candidate.replaces for key, point in _resolved(variant, Level.TEST).used.items()
                        if point.candidate is not None} for variant in VARIANTS}
     assert {variant: candidates for variant, candidates in found.items() if candidates} == {
-        "OPTIMA_250": {"bypass_active": PointKey.BYPASS_ACTIVE},
-        "OPTIMA_251": {"bypass_active": PointKey.BYPASS_ACTIVE},
-        "OPTIMA_270": dict.fromkeys(CANDIDATES["OPTIMA_270"]),
-        "OPTIMA_301": {"preheat_enable": None, "min_air_volume": None},
-        "OPTIMA_314": dict.fromkeys(CANDIDATES["OPTIMA_314"]),
-    }
+        variant: {key: PointKey.BYPASS_ACTIVE if key == "bypass_active" else None
+                  for key in candidates} for variant, candidates in CANDIDATES.items()}
+
+
+async def test_at_the_test_level_an_optima_260s_bypass_is_open_by_bit_10_of_datapoint_15() -> None:
+    """Genvex's workbook: bit 10 of the OPT 260's status word is "Bypass ON/OFF"; datapoint 11 is
+    the bypass's opening, 0-100."""
+    async for client, _ in _client(VARIANTS["OPTIMA_260"][1], {11: 63, 15: 0}, {}, Level.TEST):
+        assert _value(client, PointKey.BYPASS_ACTIVE) is False
+        assert _value(client, PointKey.BYPASS_POSITION) == 63
+    async for client, _ in _client(VARIANTS["OPTIMA_260"][1], {11: 63, 15: 0}, {}):
+        assert _value(client, PointKey.BYPASS_ACTIVE) is True
 
 
 @pytest.mark.parametrize("variant", ["OPTIMA_250", "OPTIMA_251"])
 async def test_at_the_test_level_an_optima_250s_bypass_is_open_by_its_on_off_datapoint_107(variant: str) -> None:
-    """Genvex's workbook: 3x0107 "Bypass ON/OFF"; 3x0104 is the bypass's opening, 0-100 %."""
+    """Genvex's workbook and its Modbus document for the OPT250 controller: 3x0107 "Bypass ON/OFF";
+    3x0104 is the bypass's opening, 0-100 %."""
     async for client, _ in _client(VARIANTS[variant][1], {104: 63, 107: 0}, {}, Level.TEST):
         assert _value(client, PointKey.BYPASS_ACTIVE) is False
         assert _value(client, PointKey.BYPASS_POSITION) == 63
@@ -560,26 +620,21 @@ async def test_at_the_test_level_an_optima_250s_bypass_is_open_by_its_on_off_dat
         assert _value(client, PointKey.BYPASS_ACTIVE) is True
 
 
-async def test_at_the_test_level_an_optima_301_reads_and_writes_its_preheat_at_setpoint_16() -> None:
+async def test_an_optima_301_reads_and_writes_its_preheat_at_setpoint_16() -> None:
     """Genvex's workbook: 4x0016 "20) Preheat (on/off)"."""
-    async for client, simulated in _client(VARIANTS["OPTIMA_301"][1], {}, {16: 1}, Level.TEST):
+    async for client, simulated in _client(VARIANTS["OPTIMA_301"][1], {}, {16: 1}):
         assert _value(client, PointKey.PREHEAT_ENABLE) is True
         assert await client.write(PointKey.PREHEAT_ENABLE, False) is True
         assert [c.items for c in simulated.received(SETPOINT_WRITE)] == [((0, 16, 0),)]
 
 
-async def test_at_the_test_level_an_optima_301_reads_and_writes_its_minimum_air_volume_at_setpoint_20() -> None:
+async def test_an_optima_301_reads_and_writes_its_minimum_air_volume_at_setpoint_20() -> None:
     """Genvex's workbook: 4x0020 "24) Min air volume (%)", 0-100."""
-    async for client, simulated in _client(VARIANTS["OPTIMA_301"][1], {}, {20: 30}, Level.TEST):
+    async for client, simulated in _client(VARIANTS["OPTIMA_301"][1], {}, {20: 30}):
         assert _value(client, PointKey.MIN_AIR_VOLUME) == 30
         assert client.points[PointKey.MIN_AIR_VOLUME].limits == Limits(0, 100, step=1)
         assert await client.write(PointKey.MIN_AIR_VOLUME, 40) is True
         assert [c.items for c in simulated.received(SETPOINT_WRITE)] == [((0, 20, 40),)]
-
-
-async def test_below_the_test_level_an_optima_301_has_neither_preheat_nor_a_minimum_air_volume() -> None:
-    async for client, _ in _client(VARIANTS["OPTIMA_301"][1], {}, {16: 1, 20: 30}):
-        assert not client.has(PointKey.PREHEAT_ENABLE) and not client.has(PointKey.MIN_AIR_VOLUME)
 
 
 async def test_at_the_test_level_an_optima_270_reads_its_filter_timer_in_months_at_setpoint_5() -> None:
@@ -617,6 +672,167 @@ async def test_at_the_test_level_an_optima_270_reads_the_alarm_bits_material_pub
         assert _value(client, PointKey.ALARM_FROST_FAILURE) is True
         assert _value(client, PointKey.ALARM_FIRE_DAMPER_1_ERROR) is False
         assert _value(client, PointKey.ALARM_ROTOR) is True
+
+
+@pytest.mark.parametrize(("variant", "certainty"), [
+    ("OPTIMA_250", Certainty.REPORTED), ("OPTIMA_251", None), ("OPTIMA_301", None), ("OPTIMA_312", None)])
+def test_only_an_optima_250s_alarm_bits_0_to_6_are_documented_and_bit_7_nowhere(
+        variant: str, certainty: Certainty | None) -> None:
+    """Genvex's Modbus document for the OPT250 controller names bits 0 to 6 of datapoint 101 and
+    leaves bit 7 unnamed; it says nothing of the other controllers."""
+    bits = {point.key: point.certainty for point in _resolved(variant).used.values()
+            if point.read == DatapointRegister(101) and point.data_type.bit_index is not None}
+    assert bits == {PointKey.FILTER_OK: Certainty.REPORTED, **(
+        {} if certainty is None else {key: certainty for key in (
+            PointKey.ALARM_EXTERNAL_STOP, PointKey.ALARM_HIGH_PRESSURE, PointKey.ALARM_FROST_FAILURE,
+            PointKey.ALARM_PANEL_COMMUNICATION, PointKey.ALARM_EXTERNAL_FILTER, PointKey.ALARM_FAN_ERROR)})}
+    assert PointKey.ALARM_SENSOR_ERROR in _resolved(variant, Level.TEST).used
+
+
+@pytest.mark.parametrize(("variant", "address"), [
+    ("OPTIMA_250", 24), ("OPTIMA_251", 24), ("OPTIMA_301", 24), ("OPTIMA_312", 24), ("OPTIMA_260", 25)])
+async def test_an_optimas_system_stop_off_is_the_panels_on_off_button_locked(variant: str, address: int) -> None:
+    """The user manuals' "system stop": "If the set point is OFF, the system cannot be turned off"."""
+    async for client, simulated in _client(VARIANTS[variant][1], {}, {address: 0}):
+        assert _value(client, PointKey.PANEL_LOCK_ON_OFF) is True
+        assert await client.write(PointKey.PANEL_LOCK_ON_OFF, False) is True
+        assert [c.items for c in simulated.received(SETPOINT_WRITE)] == [((0, address, 1),)]
+
+
+@pytest.mark.parametrize(("variant", "address", "raw", "sensor"), [
+    ("OPTIMA_250", 15, 0, ControlSensor.USER_PANEL), ("OPTIMA_251", 15, 1, ControlSensor.INLET),
+    ("OPTIMA_301", 15, 2, ControlSensor.EXHAUST), ("OPTIMA_260", 16, 2, ControlSensor.EXHAUST)])
+async def test_an_optimas_regulation_method_is_the_sensor_it_controls_by(
+        variant: str, address: int, raw: int, sensor: ControlSensor) -> None:
+    """Genvex's workbook: "19) Regform (0=Rum,1=indbl, 2=udsug)"; the user manuals: T2 the room, T1
+    the supply air, T7 the extract air."""
+    async for client, _ in _client(VARIANTS[variant][1], {}, {address: raw}):
+        assert _value(client, PointKey.CONTROL_SENSOR) is sensor
+
+
+def test_an_optima_260s_regulation_method_is_never_the_room() -> None:
+    """The Optima 260's user manual, item 19: "0. kan ikke benyttes"."""
+    assert _point("OPTIMA_260", PointKey.CONTROL_SENSOR).states == (ControlSensor.INLET, ControlSensor.EXHAUST)
+
+
+@pytest.mark.parametrize(("variant", "key", "address", "raw", "expected"), [
+    ("OPTIMA_250", PointKey.TEMP_ROOM_PANEL_OFFSET, 12, 20, -3.0),
+    ("OPTIMA_250", PointKey.TEMP_PREHEAT, 16, 120, -3.0),
+    ("OPTIMA_260", PointKey.TEMP_PREHEAT, 17, 250, 10.0),
+    ("OPTIMA_250", PointKey.TEMP_FROST_PROTECTION_THRESHOLD, 22, 50, 5.0),
+    ("OPTIMA_301", PointKey.TEMP_COMPRESSOR_HYSTERESIS, 26, 4, 0.4),
+    ("OPTIMA_312", PointKey.TEMP_SUPPLY_REDUCTION, 30, 50, -10.0),
+    ("OPTIMA_312", PointKey.TEMP_HOTWATER_BOOST, 15, 500, 50.0),
+    ("OPTIMA_251", PointKey.TEMP_REHEAT, 36, 50, 20.0),
+], ids=["t2-adjustment", "preheat-250", "preheat-260", "frost-protection", "compressor", "supply-reduction",
+        "immersion-heater", "reheat-251"])
+async def test_an_optimas_setting_is_read_at_the_workbooks_offset_and_resolution(
+        variant: str, key: Any, address: int, raw: int, expected: float) -> None:
+    """Genvex's workbook gives each setting's register range, offset and resolution."""
+    async for client, _ in _client(VARIANTS[variant][1], {}, {address: raw}, Level.TEST):
+        assert _value(client, key) == pytest.approx(expected)
+
+
+async def test_an_optima_250s_humidity_fan_correction_is_0_to_200_for_minus_to_plus_100_percent() -> None:
+    """Genvex's workbook: 3x0106 "Humidity FAN control +/-", "0=-100%, 200=100%"."""
+    async for client, _ in _client(VARIANTS["OPTIMA_250"][1], {106: 85}, {}):
+        assert _value(client, PointKey.HUMIDITY_FAN_CORRECTION) == pytest.approx(-15)
+
+
+@pytest.mark.parametrize(("variant", "address", "raw", "function"), [
+    ("OPTIMA_250", 23, 3, AuxRelayFunction.FILTER_ALARM), ("OPTIMA_260", 24, 5, AuxRelayFunction.EARTH_HEAT_EXCHANGER),
+    ("OPTIMA_312", 23, 1, AuxRelayFunction.RUNNING)])
+async def test_an_optimas_relay_r9_is_switched_on_for_the_function_its_help_function_names(
+        variant: str, address: int, raw: int, function: AuxRelayFunction) -> None:
+    async for client, _ in _client(VARIANTS[variant][1], {}, {address: raw}):
+        assert _value(client, PointKey.AUX_RELAY_R9_FUNCTION) is function
+
+
+@pytest.mark.parametrize(("raw", "function"), [
+    (0, AuxRelayFunction.SOLAR_PUMP_STOP_60), (1, AuxRelayFunction.HEAT_DEMAND), (2, AuxRelayFunction.RUNNING),
+    (3, AuxRelayFunction.SOLAR_PUMP_STOP_52)])
+async def test_an_optima_312s_relay_r8_is_numbered_as_its_user_manuals_item_36(
+        raw: int, function: AuxRelayFunction) -> None:
+    async for client, simulated in _client(VARIANTS["OPTIMA_312"][1], {}, {32: raw}):
+        assert _value(client, PointKey.AUX_RELAY_R8_FUNCTION) is function
+        assert await client.write(PointKey.AUX_RELAY_R8_FUNCTION, AuxRelayFunction.RUNNING) is True
+        assert [c.items for c in simulated.received(SETPOINT_WRITE)][-1:] == [((0, 32, 2),)]
+
+
+@pytest.mark.parametrize(("raw", "mode", "priority"), [
+    (0, MinAirVolumeMode.OFF, CompressorPriority.HOT_WATER), (3, MinAirVolumeMode.AUTO, CompressorPriority.INLET_AIR)])
+async def test_an_optima_312s_minimum_air_mode_and_priority_are_its_user_manuals_items_40_and_21(
+        raw: int, mode: MinAirVolumeMode, priority: CompressorPriority) -> None:
+    """Item 21, "Heating air": OFF gives domestic water heating priority before room heating."""
+    async for client, _ in _client(VARIANTS["OPTIMA_312"][1], {}, {36: raw, 17: min(raw, 1)}):
+        assert _value(client, PointKey.MIN_AIR_VOLUME_MODE) is mode
+        assert _value(client, PointKey.COMPRESSOR_PRIORITY) is priority
+
+
+@pytest.mark.parametrize(("bits", "filter_ok"), [(1 << 3, False), (0b0111_0111, True)])
+async def test_an_optima_260s_filter_alarm_is_bit_3_of_datapoint_15(bits: int, filter_ok: bool) -> None:
+    """Genvex's workbook: 3x0015 "Digital (Look at Alarmbit page)", whose bit 3 for the OPT 260 is
+    "Filter fejl"."""
+    async for client, _ in _client(VARIANTS["OPTIMA_260"][1], {15: bits}, {}):
+        assert _value(client, PointKey.FILTER_OK) is filter_ok
+
+
+async def test_an_optima_260s_status_bits_are_its_relays_and_inputs() -> None:
+    async for client, _ in _client(VARIANTS["OPTIMA_260"][1], {15: 1 << 12 | 1 << 14 | 1 << 6}, {}):
+        assert _value(client, PointKey.RUNNING) is True
+        assert _value(client, PointKey.PREHEAT_ACTIVE) is True
+        assert _value(client, PointKey.HYGROSTAT_ACTIVE) is True
+        assert _value(client, PointKey.REHEAT_ACTIVE) is False
+        assert _value(client, PointKey.AUX_RELAY_R9_ACTIVE) is False
+
+
+async def test_an_optima_251_starts_its_fire_damper_test_by_writing_1_to_setpoint_42() -> None:
+    """The Optima 251's user manual, item 46: "1 = fire test now"."""
+    async for client, simulated in _client(VARIANTS["OPTIMA_251"][1], {}, {}):
+        assert await client.write(PointKey.FIRE_DAMPER_TEST_START, True) is True
+        assert [c.items for c in simulated.received(SETPOINT_WRITE)] == [((0, 42, 1),)]
+
+
+def test_an_optima_251s_fire_test_day_is_monday_to_sunday_and_never_off() -> None:
+    """The user manual's item 47: "1 = Monday ... 7 = Sunday"."""
+    assert _point("OPTIMA_251", PointKey.DAMPER_TEST_DAY).states == tuple(Weekday)[1:]
+
+
+@pytest.mark.parametrize(("variant", "certainty"), [("OPTIMA_270", Certainty.REPORTED), ("OPTIMA_314", None)])
+async def test_an_optima_270s_and_314s_fan_presets_are_setpoints_8_to_15_and_only_read(
+        variant: str, certainty: Certainty | None) -> None:
+    """Material published online read them; the gateway does not take writes to them."""
+    async for client, _ in _client(VARIANTS[variant][1], {}, {8: 100, 10: 30, 15: 75}, Level.TEST):
+        assert _value(client, PointKey.FAN_LEVEL4_SUPPLY_PRESET) == 100
+        assert _value(client, PointKey.FAN_LEVEL1_SUPPLY_PRESET) == 30
+        assert _value(client, PointKey.FAN_LEVEL3_EXTRACT_PRESET) == 75
+        with pytest.raises(ValueError, match="cannot be written"):
+            await client.write(PointKey.FAN_LEVEL1_SUPPLY_PRESET, 40)
+    assert (PointKey.FAN_LEVEL1_SUPPLY_PRESET in _resolved(variant).used) is (certainty is not None)
+
+
+async def test_at_the_test_level_an_optima_314_reads_its_filter_timer_at_setpoint_5_and_writes_it_at_20() -> None:
+    """The user manual's EF2 "Filter timer", 0-12 months, at the Optima 270's setpoint."""
+    async for client, simulated in _client(VARIANTS["OPTIMA_314"][1], {}, {5: 3}, Level.TEST):
+        assert _value(client, PointKey.FILTER_REPLACE_INTERVAL) == 3
+        assert await client.write(PointKey.FILTER_REPLACE_INTERVAL, 6) is True
+        assert [c.items for c in simulated.received(SETPOINT_WRITE)] == [((0, 20, 6),)]
+
+
+async def test_at_the_test_level_an_optima_270_reads_its_rtu_registers_and_writes_them_where_it_takes_writes() -> None:
+    """Holding register n of the controller is setpoint n, written at 2n + 10."""
+    async for client, simulated in _client(VARIANTS["OPTIMA_270"][1], {}, {19: 1, 20: 180, 59: 5}, Level.TEST):
+        assert _value(client, PointKey.CONTROL_SENSOR) is ControlSensor.INLET
+        assert _value(client, PointKey.TEMP_PREHEAT) == pytest.approx(3.0)
+        assert await client.write(PointKey.CONTROL_SENSOR, ControlSensor.EXHAUST) is True
+        assert await client.write(PointKey.BYPASS_MIN_TIME, 10) is True
+        assert [c.items for c in simulated.received(SETPOINT_WRITE)] == [((0, 48, 2),), ((0, 128, 10),)]
+
+
+def test_an_inverted_switch_reads_and_writes_its_setpoint_the_other_way_round() -> None:
+    point = switch(PointKey.PANEL_LOCK_ON_OFF, 24, inverted=True)
+    assert point.transform is not None
+    assert (point.transform.read(0), point.transform.write(1)) == (1, 0)
 
 
 # =================================================================== through a simulated gateway
@@ -677,8 +893,7 @@ async def test_a_write_an_optima_314s_gateway_answers_0x01_is_taken_and_not_sent
         assert len(simulated.received(SETPOINT_WRITE)) == 1
 
 
-@pytest.mark.parametrize(("variant", "address"), [
-    ("OPTIMA_250", 104), ("OPTIMA_251", 104), ("OPTIMA_301", 104), ("OPTIMA_312", 104), ("OPTIMA_260", 11)])
+@pytest.mark.parametrize(("variant", "address"), [("OPTIMA_301", 104), ("OPTIMA_312", 104), ("OPTIMA_260", 11)])
 async def test_an_optimas_bypass_opening_is_read_in_percent_beside_whether_it_is_open(
         variant: str, address: int) -> None:
     """Genvex's workbook gives the register as the bypass's opening, 0-100 %."""

@@ -15,13 +15,14 @@ from ._optima import (
     optima_270_fan_level,
     optima_270_setting,
     optima_270_switch,
+    optima_fan_preset_readings,
     optima_percent,
     optima_rpm,
     optima_target,
     optima_temperature,
     optima_write_address,
 )
-from ._points import alarm_bit, command, reading, section, setpoint_reading, state
+from ._points import alarm_bit, choice, command, reading, section, setpoint_reading, state
 from ._shared import (
     ANSWER_WAIT,
     FAST_INTERVAL,
@@ -32,6 +33,7 @@ from ._shared import (
     WRITE_RETRY,
     ZEROS,
 )
+from ._states import ControlSensor
 
 # Datapoint 114's bit 1 is set while the filter must be changed, so it is `filter_ok` inverted, as
 # every controller has that key. Measured on an Optima 270 by an owner
@@ -108,6 +110,13 @@ OPTIMA_270 = MicroNabtoModel(
             # from 250 to 0. Owners report that it stays at 250 once a change is due.
             setpoint_reading(PointKey.FILTER_REPLACE_TIME_AGO, 100, unit=Unit.DAYS),
         )),
+        section(reported=(
+            # The user manual's EB1 to EB8, the fans' speeds at each level, 0-100 %. Material published
+            # online read them at setpoints 8 to 15, and for a time offered to write them, until it
+            # found that the gateway does not take the writes; the user manual's EL4 "Modbus modify"
+            # is set at the factory to "writing to modbus setpoints limited". So they are only read.
+            *optima_fan_preset_readings(),
+        )),
         section(candidates=(
             *ALARMS_270,
             # The user manual's EF2 "Filter timer": the months until the filter alert, 0-12, 0 turning
@@ -119,6 +128,19 @@ OPTIMA_270 = MicroNabtoModel(
             # controller; an owner's unit read 0 while its panel showed Off
             # (https://github.com/HairingX/nilan_connect/issues/31), which tells nothing of 1.
             optima_270_switch(PointKey.FILTER_STOP_ENABLE, 18),
+            # The holding registers material published online reads over Modbus RTU, wired to the
+            # controller, numbered as the gateway's setpoints; not seen through a gateway. The user
+            # manual's A4 "Timer levels 3 and 4" on/off and A5, its hours, 1-9.
+            optima_270_switch(PointKey.FAN_LEVEL_TIMER_ENABLE, 4),
+            optima_270_setting(PointKey.FAN_LEVEL_TIMER, 17, Limits(1, 9, step=1), unit=Unit.HOURS),
+            # EC3 "Regulation method": T1 supply air or T7 extract air, 1 or 2.
+            choice(PointKey.CONTROL_SENSOR, 19, write_address=optima_write_address(19),
+                   codes={1: ControlSensor.INLET, 2: ControlSensor.EXHAUST}),
+            # ED2 "Preheating temperature", -15 to +10 °C, in tenths of a °C above -15.
+            optima_270_setting(PointKey.TEMP_PREHEAT, 20, Limits(-15, 10, step=0.1), scale=0.1, offset=-15,
+                               unit=Unit.CELSIUS),
+            # EE5 "Bypass Time min on", 0-60 minutes; material published online found it locked.
+            optima_270_setting(PointKey.BYPASS_MIN_TIME, 59, Limits(0, 60, step=1), unit=Unit.MINUTES),
         )),
     ),
     poll_intervals={

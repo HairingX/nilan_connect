@@ -14,6 +14,7 @@ from modbus_event_connect import Key
 from ._states import (
     AirExchangeMode,
     Alarm,
+    AuxRelayFunction,
     CentralHeatMode,
     CirculationPumpMode,
     CompressorPriority,
@@ -24,6 +25,7 @@ from ._states import (
     ExtraSensor,
     FilterReplaceInterval,
     HeatSource,
+    MinAirVolumeMode,
     OperationMode,
     OperationState,
     ServiceMode,
@@ -56,6 +58,10 @@ class PointKey:
     SERVICE_MODE = Key("service_mode", ServiceMode)
     SERVICE_CAPACITY = Key("service_capacity", float)
     """The capacity, in percent, the unit runs at in a service mode."""
+    WEEK_PROGRAM_ENABLE = Key("week_program_enable", bool)
+    """Whether the unit follows its week program."""
+    STOVE_MODE_TIME = Key("stove_mode_time", int)
+    """How long, in hours, the unit's stove mode lasts, for a home with a wood-burning stove."""
 
     # ---------------------------------------------------------------- temperatures
     TEMP_OUTSIDE = Key("temp_outside", float)
@@ -84,6 +90,12 @@ class PointKey:
     """The controller board, in °C."""
     TEMP_AUX = Key("temp_aux", float)
     """The auxiliary sensor, in °C."""
+    TEMP_SENSOR_T10 = Key("temp_sensor_t10", float)
+    """Sensor T10, by the controller's own numbering, in °C, where no published source says what it
+    measures; likewise for T11 to T13."""
+    TEMP_SENSOR_T11 = Key("temp_sensor_t11", float)
+    TEMP_SENSOR_T12 = Key("temp_sensor_t12", float)
+    TEMP_SENSOR_T13 = Key("temp_sensor_t13", float)
 
     # ------------------------------------------------------------- temperature settings
     TEMP_TARGET = Key("temp_target", float)
@@ -109,16 +121,30 @@ class PointKey:
     against."""
     CONTROL_SENSOR = Key("control_sensor", ControlSensor)
     """The sensor the temperature is controlled by."""
+    TEMP_ROOM_PANEL_OFFSET = Key("temp_room_panel_offset", float)
+    """The correction, in °C, added to what the control panel's room sensor reads."""
+    TEMP_BEDROOM = Key("temp_bedroom", float)
+    """An Optima 301's bedroom temperature setting, in °C; no public description says what it
+    controls."""
+    CONSTANT_HEATING_ENABLE = Key("constant_heating_enable", bool)
+    """Whether the unit, ignoring its room sensor, always blows warm air in while the fresh air is
+    colder than `temp_constant_heating`."""
+    TEMP_CONSTANT_HEATING = Key("temp_constant_heating", float)
+    """The fresh air temperature, in °C, below which constant heating blows warm air in."""
 
     # ------------------------------------------------------------------ control panel
     PANEL_LOCK_FAN_LEVEL = Key("panel_lock_fan_level", bool)
     """Whether the control panel's fan level button is locked."""
     PANEL_LOCK_ON_OFF = Key("panel_lock_on_off", bool)
     """Whether the control panel's on/off button is locked, so the unit cannot be turned off there."""
+    PANEL_REHEAT_ENABLE = Key("panel_reheat_enable", bool)
+    """Whether the control panel's reheat key is set to heat."""
     DIGITAL_INPUT_1 = Key("digital_input_1", bool)
     """Whether digital input D1 is active."""
     DIGITAL_INPUT_2 = Key("digital_input_2", bool)
     DIGITAL_INPUT_3 = Key("digital_input_3", bool)
+    HYGROSTAT_ACTIVE = Key("hygrostat_active", bool)
+    """Whether the input of an external hygrostat is active."""
 
     # ------------------------------------------------------------------ air quality
     HUMIDITY = Key("humidity", float)
@@ -136,6 +162,20 @@ class PointKey:
     HUMIDITY_LOW_THRESHOLD = Key("humidity_low_threshold", float)
     """The low humidity level, in percent."""
     HUMIDITY_CONTROL_ENABLE = Key("humidity_control_enable", bool)
+    HUMIDITY_TARGET = Key("humidity_target", float)
+    """The relative humidity, in percent, the humidity control aims for, which the controller works
+    out from the outdoor temperature."""
+    HUMIDITY_TARGET_MAX = Key("humidity_target_max", int)
+    """The highest relative humidity, in percent, the humidity control aims for."""
+    TEMP_HUMIDITY_TARGET_MAX = Key("temp_humidity_target_max", float)
+    """The outdoor temperature, in °C, from which the humidity control aims for its highest
+    humidity."""
+    HUMIDITY_FAN_RANGE = Key("humidity_fan_range", int)
+    """How far, in percent, the humidity control may move the fans' speed from their level's."""
+    HUMIDITY_REGULATION_TIME = Key("humidity_regulation_time", int)
+    """How often, in minutes, the humidity control may change the fans' speed by 1 %."""
+    HUMIDITY_FAN_CORRECTION = Key("humidity_fan_correction", float)
+    """How much, in percent, the humidity control moves the fans' speed now; negative for slower."""
     EXTRA_SENSOR = Key("extra_sensor", ExtraSensor)
     """The extra air quality sensor fitted."""
     CO2_LEVEL = Key("co2_level", int)
@@ -188,10 +228,36 @@ class PointKey:
     """The fan level while the unit cools."""
     MIN_AIR_VOLUME = Key("min_air_volume", int)
     """The least air volume, in percent, at which the heat pump starts."""
+    MIN_AIR_VOLUME_SUPPLY = Key("min_air_volume_supply", int)
+    """The least supply air volume, in percent, at which the heat pump starts, where the controller
+    sets it apart from `min_air_volume`, the extract air's."""
+    MIN_AIR_VOLUME_MODE = Key("min_air_volume_mode", MinAirVolumeMode)
+    """What the unit does when the heat pump needs more air than the fans' level gives."""
+    FAN_LEVEL_TIMER_ENABLE = Key("fan_level_timer_enable", bool)
+    """Whether the unit returns from fan level 3 or 4 to level 2 after `fan_level_timer`."""
+    FAN_LEVEL_TIMER = Key("fan_level_timer", int)
+    """How long, in hours, the unit runs at fan level 3 or 4 before it returns to level 2."""
+    PARTY_TIMER = Key("party_timer", int)
+    """The control panel's party timer: how long, in hours, the unit runs at fan level 3 or 4 before
+    it returns to level 2; 0 for off."""
+    DEMAND_CONTROL = Key("demand_control", int)
+    """How much, in percent, an external 0-10 V signal may raise the fans' speed; 0 turns demand
+    control off."""
+    SUPPLY_REDUCTION_ENABLE = Key("supply_reduction_enable", bool)
+    """Whether the supply air is reduced while the fresh air is colder than
+    `temp_supply_reduction`."""
+    TEMP_SUPPLY_REDUCTION = Key("temp_supply_reduction", float)
+    """The fresh air temperature, in °C, below which the supply air is reduced."""
+    SUPPLY_REDUCTION_SPEED = Key("supply_reduction_speed", int)
+    """The supply fan's speed, in percent, while the supply air is reduced."""
     AIR_EXCHANGE_MODE = Key("air_exchange_mode", AirExchangeMode)
     BOOST_ENABLE = Key("boost_enable", bool)
     BOOST_TIME = Key("boost_time", int)
     """How long, in minutes, a boost lasts."""
+    BOOST_TIME_2 = Key("boost_time_2", int)
+    """How long, in minutes, a boost lasts when its button is pressed twice."""
+    BOOST_TIME_3 = Key("boost_time_3", int)
+    """How long, in minutes, a boost lasts when its button is pressed three times."""
     ROTOR_SPEED = Key("rotor_speed", int)
     """The rotary heat exchanger's speed, in revolutions per minute."""
 
@@ -210,6 +276,8 @@ class PointKey:
     """How much faster, in percent, the fans run while the bypass cools the rooms."""
     TEMP_BYPASS_FAN_INCREASE_OFFSET = Key("temp_bypass_fan_increase_offset", float)
     """How far above the target temperature, in °C, the fans run faster while the bypass cools."""
+    BYPASS_MIN_TIME = Key("bypass_min_time", int)
+    """The least time, in minutes, the bypass stays open once it has opened."""
 
     # ---------------------------------------------------------------------- defrost
     TEMP_DEFROST_LOW_THRESHOLD = Key("temp_defrost_low_threshold", float)
@@ -222,6 +290,18 @@ class PointKey:
     """The time between two defrostings, in minutes."""
     DEFROST_SUPPLY_FAN = Key("defrost_supply_fan", bool)
     """Whether the supply fan runs while the heat exchanger is defrosted."""
+    DEFROST_FAN_SPEED = Key("defrost_fan_speed", int)
+    """The fans' speed, in percent, while the heat exchanger is defrosted."""
+    TEMP_DEFROST_STOP = Key("temp_defrost_stop", float)
+    """The evaporator temperature, in °C, at which defrosting ends."""
+    TEMP_FROST_REDUCTION = Key("temp_frost_reduction", float)
+    """The exhaust air temperature, in °C, below which the supply air is reduced so that the heat
+    exchanger does not ice; 0 for off."""
+    FROST_PROTECTION_ENABLE = Key("frost_protection_enable", bool)
+    """Whether the water heater's frost protection sensor is fitted and used."""
+    TEMP_FROST_PROTECTION_THRESHOLD = Key("temp_frost_protection_threshold", float)
+    """The water heater's temperature, in °C, at which the unit stops and opens the water valve
+    fully."""
 
     # ----------------------------------------------------------------------- filter
     FILTER_OK = Key("filter_ok", bool)
@@ -314,6 +394,18 @@ class PointKey:
     """Whether the preheater may run."""
     PREHEAT_OUTPUT = Key("preheat_output", float)
     """The preheater's output, in percent."""
+    PREHEAT_ACTIVE = Key("preheat_active", bool)
+    """Whether the electric preheater runs."""
+    TEMP_PREHEAT = Key("temp_preheat", float)
+    """The fresh air temperature, in °C, below which the preheater heats."""
+    TEMP_REHEAT = Key("temp_reheat", float)
+    """The supply air temperature, in °C, the electric modulating reheater aims for."""
+    WATER_VALVE_POSITION = Key("water_valve_position", float)
+    """The water heater's valve opening, in percent."""
+    WATER_VALVE_REGULATION_TIME = Key("water_valve_regulation_time", int)
+    """How long, in seconds, the water heater's valve takes to regulate: the shorter, the faster."""
+    ELECTRIC_HEATER_REGULATION_TIME = Key("electric_heater_regulation_time", int)
+    """How long, in minutes, an electric pre- or reheater takes to regulate."""
     ELECTRIC_COIL = Key("electric_coil", ElectricCoil)
     """The electric heating coil fitted, as the controller states it."""
     REHEAT_COIL_FITTED = Key("reheat_coil_fitted", bool)
@@ -323,6 +415,9 @@ class PointKey:
     COOLING_ENABLE = Key("cooling_enable", bool)
     COMPRESSOR_PRIORITY = Key("compressor_priority", CompressorPriority)
     """What the compressor serves first."""
+    TEMP_COOLING_OUTDOOR_MIN = Key("temp_cooling_outdoor_min", float)
+    """An Optima 301's "min external cool" setting, in °C: the lowest outdoor temperature at which
+    it cools, by its name alone."""
 
     # -------------------------------------------------------------------- hot water
     TEMP_HOTWATER_TOP = Key("temp_hotwater_top", float)
@@ -341,6 +436,11 @@ class PointKey:
     """Whether the electric element in the hot water tank may heat the water."""
     ANTILEGIONELLA_DAY = Key("antilegionella_day", Weekday)
     """The day hot water is heated against legionella."""
+    ANTILEGIONELLA_ENABLE = Key("antilegionella_enable", bool)
+    """Whether the hot water is heated against legionella once a week."""
+    TEMP_SOLAR_HYSTERESIS = Key("temp_solar_hysteresis", float)
+    """How much warmer, in °C, the solar collector must be than the hot water tank's bottom before
+    the solar pump starts."""
     SACRIFICIAL_ANODE_OK = Key("sacrificial_anode_ok", bool)
     """False while the hot water tank's anode must be replaced."""
 
@@ -387,6 +487,10 @@ class PointKey:
     """The compressor's pressure pipe, in °C."""
     TEMP_BUFFER_TANK = Key("temp_buffer_tank", float)
     TEMP_HEAT_PUMP_OUTDOOR = Key("temp_heat_pump_outdoor", float)
+    TEMP_COMPRESSOR_HYSTERESIS = Key("temp_compressor_hysteresis", float)
+    """The difference, in °C, between the temperatures at which the compressor starts and stops."""
+    TEMP_EARTH_HEAT_EXCHANGER_MIN = Key("temp_earth_heat_exchanger_min", float)
+    """The lowest temperature, in °C, at which the earth heat exchanger is used."""
     SUCTION_PRESSURE = Key("suction_pressure", float)
     """The compressor's suction pressure, in bar."""
     DISCHARGE_PRESSURE = Key("discharge_pressure", float)
@@ -398,6 +502,20 @@ class PointKey:
     DAMPER_TEST_STATE = Key("damper_test_state", DamperTestState)
     DAMPER_TEST_LAST_DATE = Key("damper_test_last_date", date)
     """The day the air damper last tested itself, by the controller's clock."""
+    DAMPER_TEST_HOUR = Key("damper_test_hour", int)
+    """The hour of the day the air damper tests itself, by the controller's clock."""
+    FIRE_DAMPER_COUNT = Key("fire_damper_count", int)
+    """How many fire dampers the controller watches; 0 for none."""
+    FIRE_DAMPER_TEST_START = Key("fire_damper_test_start", bool)
+    """Written to make the controller test its fire dampers now."""
+
+    # ------------------------------------------------------------------ aux relays
+    AUX_RELAY_R9_FUNCTION = Key("aux_relay_r9_function", AuxRelayFunction)
+    """What the auxiliary relay R9 is switched on for."""
+    AUX_RELAY_R8_FUNCTION = Key("aux_relay_r8_function", AuxRelayFunction)
+    """What the auxiliary relay R8 is switched on for."""
+    AUX_RELAY_R9_ACTIVE = Key("aux_relay_r9_active", bool)
+    """Whether the auxiliary relay R9 is on."""
 
     @classmethod
     def all(cls) -> tuple[Key[Any], ...]:

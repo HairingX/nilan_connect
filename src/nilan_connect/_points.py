@@ -134,13 +134,14 @@ def choice[T: IntEnum](key: Key[T], address: int, *, write_address: int | None =
                  codes=codes, poll_rate=PollRate.SLOW, candidate=_candidate(replaces))
 
 
-def switch(key: Key[bool], address: int, *, write_address: int | None = None,
+def switch(key: Key[bool], address: int, *, write_address: int | None = None, inverted: bool = False,
            replaces: Key[Any] | None = None) -> Point[bool]:
-    """A setpoint that is 1 while `key` is on, written at `address` unless `write_address` says
-    otherwise."""
+    """A setpoint that is 1 while `key` is on, or, `inverted`, while it is off; written at `address`
+    unless `write_address` says otherwise."""
     return Point(key, read=SetpointRegister(address),
                  write=SetpointRegister(address if write_address is None else write_address),
-                 data_type=DataType.BOOL, poll_rate=PollRate.SLOW, candidate=_candidate(replaces))
+                 data_type=DataType.BOOL, transform=Transforms.INVERT_BOOL if inverted else None,
+                 poll_rate=PollRate.SLOW, candidate=_candidate(replaces))
 
 
 def command(key: Key[bool], address: int, *, on_write: Refresh | None = None,
