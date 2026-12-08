@@ -22,12 +22,17 @@ from ._states import (
     CoolingSetpoint,
     DamperTestState,
     ElectricCoil,
+    ExtraInput,
     ExtraSensor,
     FilterReplaceInterval,
+    FireDamperTestInterval,
+    FireThermostatReset,
     HeatSource,
+    InstalledOption,
     MinAirVolumeMode,
     OperationMode,
     OperationState,
+    OutputFunction,
     ServiceMode,
     Weekday,
 )
@@ -62,6 +67,15 @@ class PointKey:
     """Whether the unit follows its week program."""
     STOVE_MODE_TIME = Key("stove_mode_time", int)
     """How long, in hours, the unit's stove mode lasts, for a home with a wood-burning stove."""
+    UNIT_STOP = Key("unit_stop", bool)
+    """Whether a CTS400's setting "stop the unit" is on, a setting of its own beside `enable`;
+    Nilan's manual says no more of it."""
+    TEMP_LOW_ROOM_STOP = Key("temp_low_room_stop", float)
+    """The room temperature, in °C, below which the unit stops, so that it cools an unheated home
+    no further; 0 for off."""
+    INSTALLED_OPTION = Key("installed_option", InstalledOption)
+    """The option the unit is set up for: an after-heating element, a fire automation system or
+    neither."""
 
     # ---------------------------------------------------------------- temperatures
     TEMP_OUTSIDE = Key("temp_outside", float)
@@ -96,6 +110,8 @@ class PointKey:
     TEMP_SENSOR_T11 = Key("temp_sensor_t11", float)
     TEMP_SENSOR_T12 = Key("temp_sensor_t12", float)
     TEMP_SENSOR_T13 = Key("temp_sensor_t13", float)
+    SENSOR_T2_DESELECTED = Key("sensor_t2_deselected", bool)
+    """Whether sensor T2, by the controller's own numbering, is deselected, for a unit without it."""
 
     # ------------------------------------------------------------- temperature settings
     TEMP_TARGET = Key("temp_target", float)
@@ -145,6 +161,27 @@ class PointKey:
     DIGITAL_INPUT_3 = Key("digital_input_3", bool)
     HYGROSTAT_ACTIVE = Key("hygrostat_active", bool)
     """Whether the input of an external hygrostat is active."""
+    DIGITAL_INPUT_1_ACTIVE_TIME = Key("digital_input_1_active_time", int)
+    """How long, in seconds, the user input D1 has been active."""
+    ANALOG_INPUT_VOLTAGE = Key("analog_input_voltage", float)
+    """The voltage at the controller's analog input."""
+    EXTRA_INPUT = Key("extra_input", ExtraInput)
+    """What the controller's extra input is used for."""
+    OUTPUT_FUNCTION = Key("output_function", OutputFunction)
+    """What the controller's output signal tells."""
+
+    # -------------------------------------------------------------- user selections
+    USER_SELECTION_1_FAN_LEVEL = Key("user_selection_1_fan_level", int)
+    """The fan level while user selection 1, such as a cooker hood, is active; 0 turns the function
+    off."""
+    USER_SELECTION_1_TIMEOUT = Key("user_selection_1_timeout", int)
+    """How long, in minutes, user selection 1 stays active once started; 0 for as long as its input
+    is closed."""
+    USER_SELECTION_2_FAN_LEVEL = Key("user_selection_2_fan_level", int)
+    """The fan level while user selection 2 is active; 0 turns the function off."""
+    USER_SELECTION_2_TIMEOUT = Key("user_selection_2_timeout", int)
+    """How long, in minutes, user selection 2 keeps running after its external signal is released;
+    0 turns user selection 2 off."""
 
     # ------------------------------------------------------------------ air quality
     HUMIDITY = Key("humidity", float)
@@ -226,6 +263,9 @@ class PointKey:
     """The fan level while the CO2 is high."""
     FAN_LEVEL_COOLING = Key("fan_level_cooling", int)
     """The fan level while the unit cools."""
+    FAN_LEVEL_ROOM_TEMPERATURE = Key("fan_level_room_temperature", int)
+    """The fan level a CTS400's manual calls "fan speed level room temperature"; no source says when
+    the unit runs at it."""
     MIN_AIR_VOLUME = Key("min_air_volume", int)
     """The least air volume, in percent, at which the heat pump starts."""
     MIN_AIR_VOLUME_SUPPLY = Key("min_air_volume_supply", int)
@@ -508,6 +548,20 @@ class PointKey:
     """How many fire dampers the controller watches; 0 for none."""
     FIRE_DAMPER_TEST_START = Key("fire_damper_test_start", bool)
     """Written to make the controller test its fire dampers now."""
+    FIRE_DAMPER_TEST_INTERVAL = Key("fire_damper_test_interval", FireDamperTestInterval)
+    """How long between two tests of the fire dampers."""
+    FIRE_DAMPER_TEST_TIME_AGO = Key("fire_damper_test_time_ago", int)
+    """Hours since the fire dampers were last tested."""
+    FIRE_DAMPER_OPEN = Key("fire_damper_open", bool)
+    """Whether the fire damper is fully open."""
+    FIRE_DAMPER_CLOSED = Key("fire_damper_closed", bool)
+    """Whether the fire damper is fully closed."""
+    FIRE_INPUT_ACTIVE = Key("fire_input_active", bool)
+    """Whether the fire input, from a fire thermostat, is active."""
+    FIRE_INPUT_NORMALLY_CLOSED = Key("fire_input_normally_closed", bool)
+    """Whether the fire input is normally closed; normally open otherwise."""
+    FIRE_THERMOSTAT_RESET = Key("fire_thermostat_reset", FireThermostatReset)
+    """How a fire alarm from the fire thermostat is reset."""
 
     # ------------------------------------------------------------------ aux relays
     AUX_RELAY_R9_FUNCTION = Key("aux_relay_r9_function", AuxRelayFunction)

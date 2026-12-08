@@ -11,7 +11,7 @@ You subscribe to the values you care about and are told when one changes - with 
 
 | Controller | Status |
 |---|---|
-| Nilan CTS400 | Tested: every point checked against Nilan's Modbus manual and read from a unit |
+| Nilan CTS400 | Tested: every point checked against Nilan's Modbus manual and read from a unit; the fire protection, user selection and installer settings are `REPORTED` until matched to what a unit shows |
 | Genvex Optima 270 | Tested: read from a unit |
 | Nilan CTS602, every variant including Geo | Untested, apart from four temperatures (T2, T3, T4, T8) read from a unit |
 | Nilan CTS602 Light | Untested |
@@ -58,6 +58,7 @@ like any other, and its source is named on its line in the model.
 
 | Controller | Candidate | Replaces | Source |
 |---|---|---|---|
+| CTS400 | `user_selection_1_fan_level` at setpoint 79 and `user_selection_2_fan_level` at setpoint 85, 0-4, and `fan_level_room_temperature` at datapoint 97 | - | Nilan's Modbus manual; a unit read 5 and 6 at the setpoints and 6 at the datapoint, the fan levels 5 and 6 that Nilan's software instructions give the user selections alone. A value beyond 0-4 is read as it is; only 0-4 is written |
 | Optima 250, 251 | `alarm_sensor_error` at bit 7 of datapoint 101 | - | Material published online; Genvex's Modbus document for the OPT250 controller leaves the bit unnamed |
 | Optima 250, 251 | `panel_reheat_enable` at setpoint 102, "Function K3 Heat ON", and `party_timer` at setpoint 106, "Function K2 Timer" | - | Genvex's register workbook; the user manual's keys K3 and K2, which overlap other settings |
 | Optima 251, 301, 312 | Every alarm bit of datapoint 101 but the filter's, such as `alarm_external_stop` at bit 0 | - | Genvex's Modbus document for the OPT250 controller, which names them for the Optima 250 alone |
@@ -262,7 +263,11 @@ it is read, written or both.
 
 `filter_ok` is the CTS400 manual's "filter change status" the other way round, and
 `humidity_high_active` is whether its "time of high humidity" counts. Its "average level
-humidity 24 hours OK" is `humidity_average_ok`.
+humidity 24 hours OK" is `humidity_average_ok`. Its "fire thermostat reset" is named
+"(1=Manual / 1=Automatic)"; `fire_thermostat_reset` follows Nilan's software instructions,
+"0=Manual / 1=Automatic". Its "extra input" may be 3, which neither document names: it reads as
+no data, its raw number kept, and cannot be written. Its installer and fire protection settings
+are only read.
 
 Controllers share a key wherever a value means the same.
 
@@ -271,8 +276,9 @@ Controllers share a key wherever a value means the same.
 A value with named states is an `IntEnum`, one for all controllers: `Alarm`, `OperationState`,
 `OperationMode`, `Weekday`, `HeatSource`, `CompressorPriority`, `CoolingSetpoint`,
 `AirExchangeMode`, `ControlSensor`, `CentralHeatMode`, `CirculationPumpMode`, `ServiceMode`,
-`DamperTestState`, `FilterReplaceInterval`, `ExtraSensor`, `AuxRelayFunction` and
-`MinAirVolumeMode`. Each controller maps its own numbers onto them, so a state means the same
+`DamperTestState`, `FilterReplaceInterval`, `ExtraSensor`, `AuxRelayFunction`,
+`MinAirVolumeMode`, `ExtraInput`, `InstalledOption`, `OutputFunction`, `FireThermostatReset` and
+`FireDamperTestInterval`. Each controller maps its own numbers onto them, so a state means the same
 whichever controller reports it: a CTS400's alarm 1 and a CTS602's alarm 19 are both
 `Alarm.CHANGE_FILTER`.
 

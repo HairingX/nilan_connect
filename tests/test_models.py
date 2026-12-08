@@ -239,7 +239,16 @@ def test_only_the_cts400_the_optima_270_and_four_cts602_temperatures_are_verifie
     assert {model for model, _ in verified} == {"CTS400", "OPTIMA_270", "CTS602"}
     assert {key for model, key in verified if model == "CTS602"} == {
         "temp_supply", "temp_extract", "temp_exhaust", "temp_outside"}
-    assert all(point.certainty is Certainty.VERIFIED for point in _points("CTS400"))
+    assert {point.key for point in _points("CTS400") if point.certainty is not Certainty.VERIFIED} == set(
+        CTS400_REPORTED)
+
+
+CTS400_REPORTED = (
+    "analog_input_voltage", "temp_supply_after_heater", "fire_damper_test_time_ago", "digital_input_1_active_time",
+    "fire_damper_open", "fire_damper_closed", "fire_input_active", "user_selection_1_timeout",
+    "user_selection_2_timeout", "extra_input", "temp_low_room_stop", "sensor_t2_deselected", "fire_thermostat_reset",
+    "installed_option", "unit_stop", "fire_damper_test_interval", "output_function", "fire_input_normally_closed")
+"""The CTS400 manual's registers that have been read on a unit but not matched to what it showed."""
 
 
 def test_below_the_test_level_an_optima_270s_only_alarm_bit_is_the_filters_and_its_alarm_words_are_verified() -> None:
@@ -329,7 +338,7 @@ def test_no_two_keys_are_written_to_one_register(variant: str) -> None:
 # =========================================================================== against the manuals
 
 
-@pytest.mark.parametrize("point", _points("CTS400"), ids=lambda point: point.key)
+@pytest.mark.parametrize("point", _points("CTS400", Level.TEST), ids=lambda point: point.key)
 def test_a_cts400_point_is_its_register_as_the_manual_gives_it(point: Point[Any]) -> None:
     """A CTS400 is read at its manual's own addresses."""
     access = point.read or point.write
@@ -522,6 +531,11 @@ OPTIMA_270_314_PRESETS = {
 """The fans' speeds an Optima 270 and 314 have at setpoints 8 to 15, which are only read."""
 
 CANDIDATES: dict[str, dict[str, str]] = {
+    "CTS400": {
+        "user_selection_1_fan_level": _setpoint("reported", 79, 79, "DataType.UINT16"),
+        "user_selection_2_fan_level": _setpoint("reported", 85, 85, "DataType.UINT16"),
+        "fan_level_room_temperature": "reported DatapointRegister(address=97, obj=0) None DataType.UINT16 x1+0",
+    },
     "OPTIMA_270": {
         **_alarm_bits(114, OPTIMA_270_314_ALARMS_114),
         **_alarm_bits(115, {0: "alarm_frost_failure", **OPTIMA_270_314_ALARMS_115, 7: "alarm_rotor"}),

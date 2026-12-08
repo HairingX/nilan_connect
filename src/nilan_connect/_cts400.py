@@ -4,10 +4,13 @@ Sources:
     Nilan, "Protocol description Nilan CTS400 Modbus version 1.0", doc. version 1.10,
     22-08-2024: the addresses, decimals, data types and limits of every CTS400 register.
     Nilan, "Software instructions Comfort CTS400" (S75), version 1.30, 20-01-2025: the sensors,
-    T1 outdoor, T2 supply, T3 extract and T4 discharge air, and the alarm codes.
+    T1 outdoor, T2 supply, T3 extract, T4 discharge and T7 supply air after an after-heating
+    element, the alarm codes, and what the settings for the options, the user selections and the
+    fire automation mean.
     Both are in this repository's docs/models/nilan-cts400.
 
-Over micro_nabto a CTS400 is read at the manual's own addresses.
+Over micro_nabto a CTS400 is read at the manual's own addresses. What has been read on a unit and
+matched to what it showed is verified; the rest of the manual's registers are reported.
 """
 from __future__ import annotations
 
@@ -23,6 +26,7 @@ from ._points import (
     command,
     reading,
     section,
+    setpoint_reading,
     setting,
     state,
     switch,
@@ -156,6 +160,42 @@ CTS400_POINTS: tuple[Point[Any], ...] = (
     setting(PointKey.FAN_LEVEL_HIGH_CO2, 80, Limits(2, 4, step=1)),
 )
 
+CTS400_REPORTED_POINTS: tuple[Point[Any], ...] = (
+    reading(PointKey.ANALOG_INPUT_VOLTAGE, 32, scale=0.01, unit=Unit.VOLT),
+    temperature(PointKey.TEMP_SUPPLY_AFTER_HEATER, 45, scale=0.1),                 # T7
+    reading(PointKey.FIRE_DAMPER_TEST_TIME_AGO, 87, unit=Unit.HOURS),
+    reading(PointKey.DIGITAL_INPUT_1_ACTIVE_TIME, 96, unit=Unit.SECONDS),
+    state(PointKey.FIRE_DAMPER_OPEN, 100),
+    state(PointKey.FIRE_DAMPER_CLOSED, 106),
+    state(PointKey.FIRE_INPUT_ACTIVE, 108),
+
+    setting(PointKey.USER_SELECTION_1_TIMEOUT, 71, Limits(0, 180, step=1), unit=Unit.MINUTES),
+    setting(PointKey.USER_SELECTION_2_TIMEOUT, 84, Limits(0, 180, step=1), unit=Unit.MINUTES),
+    choice(PointKey.EXTRA_INPUT, 82),
+    setting(PointKey.TEMP_LOW_ROOM_STOP, 81, Limits(0, 20, step=0.1), scale=0.1, unit=Unit.CELSIUS),
+    # The installer's settings of what is fitted and wired, and of the fire protection: only read,
+    # as a wrong one can stop the unit or weaken its fire protection.
+    setpoint_reading(PointKey.SENSOR_T2_DESELECTED, 42, data_type=DataType.BOOL),
+    # The manual names 1 twice, "(1=Manual / 1=Automatic)"; the software instructions give 0=Manual.
+    setpoint_reading(PointKey.FIRE_THERMOSTAT_RESET, 46, data_type=DataType.INT16),
+    setpoint_reading(PointKey.INSTALLED_OPTION, 53),
+    setpoint_reading(PointKey.UNIT_STOP, 74, data_type=DataType.BOOL),
+    setpoint_reading(PointKey.FIRE_DAMPER_TEST_INTERVAL, 75),
+    setpoint_reading(PointKey.OUTPUT_FUNCTION, 83),
+    setpoint_reading(PointKey.FIRE_INPUT_NORMALLY_CLOSED, 86, data_type=DataType.BOOL),
+)
+"""The manual's registers not yet matched on a unit to what it showed."""
+
+CTS400_CANDIDATES: tuple[Point[Any], ...] = (
+    # A real CTS400 read 5 at HR 79 and 6 at HR 85, beyond the manual's 0-4, and 6 at IR 97: the
+    # software instructions' fan levels 5 and 6 are chosen only by a user selection. Such a value
+    # is read as it is, and only the manual's 0-4 is written.
+    setting(PointKey.USER_SELECTION_1_FAN_LEVEL, 79, Limits(0, 4, step=1)),
+    setting(PointKey.USER_SELECTION_2_FAN_LEVEL, 85, Limits(0, 4, step=1)),
+    reading(PointKey.FAN_LEVEL_ROOM_TEMPERATURE, 97),
+)
+"""What a CTS400 is tried with at the Test level."""
+
 CO2_POINTS: tuple[Key[Any], ...] = (PointKey.CO2_LEVEL, PointKey.CO2_THRESHOLD, PointKey.FAN_LEVEL_HIGH_CO2)
 """What a CTS400 has only with a CO2 sensor fitted: its manual shows CO2 regulation "only if a
 CO2sensor has been installed"."""
@@ -175,7 +215,9 @@ async def extra_sensor_fitted(scan: Scan) -> None:
 
 
 CTS400 = MicroNabtoModel(
-    "CTS 400", "Nilan", [section(verified=CTS400_POINTS)],
+    "CTS 400", "Nilan",
+    [section(verified=CTS400_POINTS), section(reported=CTS400_REPORTED_POINTS),
+     section(candidates=CTS400_CANDIDATES)],
     poll_intervals={
         PollRate.FAST: FAST_INTERVAL,
         PollRate.SLOW: SLOW_INTERVAL,
