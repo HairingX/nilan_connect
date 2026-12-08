@@ -181,7 +181,8 @@ changes is read again too: after a filter reset on a CTS400, the filter's status
 the alarm status, two seconds later; after a filter interval, the days left, two seconds later;
 after a fan level, on every controller, the levels the fans run at and their speeds, three
 seconds later. The setting itself is read back after one second either way. A CTS400 is checked
-every 900 seconds for whether a CO2 or VOC sensor has been fitted or taken out.
+every 900 seconds for whether a CO2 or VOC sensor has been fitted or taken out, and whether it is
+set up with an after-heating element, without which it has no T7.
 
 Only what is subscribed to, or asked for with `refresh()`, is read.
 

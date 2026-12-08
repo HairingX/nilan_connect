@@ -33,7 +33,14 @@ from nilan_connect import (
     Status,
     create_client,
 )
-from nilan_connect._cts400 import CO2_POINTS, CTS400_CANDIDATES, CTS400_POINTS, CTS400_REPORTED_POINTS, VOC_POINTS
+from nilan_connect._cts400 import (
+    CO2_POINTS,
+    CTS400_CANDIDATES,
+    CTS400_POINTS,
+    CTS400_REPORTED_POINTS,
+    REHEAT_SENSOR_POINTS,
+    VOC_POINTS,
+)
 from nilan_connect.testing import FakeClock, SimulatedMicroNabtoDevice, client_for
 
 EMAIL = "user@example.invalid"
@@ -117,13 +124,14 @@ async def test_a_real_units_registers_read_as_what_they_mean(gateway: SimulatedM
 
 
 async def test_every_readable_point_of_a_real_unit_is_read(gateway: SimulatedMicroNabtoDevice) -> None:
-    """The unit has no extra sensor (HR 48 = 0), so it has no CO2 or VOC points."""
+    """The unit has no extra sensor (HR 48 = 0) and no after-heating element (HR 53 = 1), so it has
+    no CO2, VOC or T7 points."""
     client = await _connected(gateway)
     try:
-        readable = {p.key for p in (*CTS400_POINTS, *CTS400_REPORTED_POINTS) if p.readable} - set(CO2_POINTS) - set(
-            VOC_POINTS)
+        lacks = set(CO2_POINTS) | set(VOC_POINTS) | set(REHEAT_SENSOR_POINTS)
+        readable = {p.key for p in (*CTS400_POINTS, *CTS400_REPORTED_POINTS) if p.readable} - lacks
         assert {key for key in readable if (v := client.value(key)) is not None and v.quality is Quality.GOOD} == readable
-        assert set(client.unavailable_reasons) == set(CO2_POINTS) | set(VOC_POINTS)
+        assert set(client.unavailable_reasons) == lacks
     finally:
         await client.disconnect()
 
@@ -156,6 +164,24 @@ async def test_a_unit_has_the_points_of_the_extra_sensor_fitted(
     try:
         assert set(has) <= set(client.points)
         assert not set(lacks) & set(client.points)
+    finally:
+        await client.disconnect()
+
+
+@pytest.mark.parametrize(("option", "has_t7"), [
+    (InstalledOption.NORMAL, False),
+    (InstalledOption.WATER_REHEAT, True),
+    (InstalledOption.ELECTRIC_REHEAT, True),
+    (InstalledOption.FIRE_AUTOMATION, False),
+], ids=["normal", "water", "electric", "fire"])
+async def test_a_unit_has_t7_only_with_an_after_heating_element_fitted(
+        gateway: SimulatedMicroNabtoDevice, option: InstalledOption, has_t7: bool) -> None:
+    gateway.setpoint_registers[(0, 53)] = option
+    client = await _connected(gateway)
+    try:
+        assert (PointKey.TEMP_SUPPLY_AFTER_HEATER in client.points) is has_t7
+        if not has_t7:
+            assert client.unavailable_reasons[PointKey.TEMP_SUPPLY_AFTER_HEATER] == "no after-heating element fitted"
     finally:
         await client.disconnect()
 
@@ -412,6 +438,8 @@ TRIED: list[tuple[Key[Any], DatapointRegister | SetpointRegister, float, object]
 async def test_a_manual_register_not_yet_matched_on_a_unit_is_reported_and_reads_as_the_real_unit_answered(
         gateway: SimulatedMicroNabtoDevice, key: Key[Any], register: DatapointRegister | SetpointRegister,
         scale: float, expected: object) -> None:
+    if key in REHEAT_SENSOR_POINTS:
+        gateway.setpoint_registers[(0, 53)] = InstalledOption.ELECTRIC_REHEAT
     client = await _connected(gateway, level=Level.TEST)
     try:
         point = client.points[key]
@@ -487,6 +515,8 @@ the fire protection's settings."""
 @pytest.mark.parametrize("key", ONLY_READ, ids=str)
 async def test_a_value_or_installers_setting_from_the_manual_cannot_be_written(
         gateway: SimulatedMicroNabtoDevice, key: Key[Any]) -> None:
+    if key in REHEAT_SENSOR_POINTS:
+        gateway.setpoint_registers[(0, 53)] = InstalledOption.ELECTRIC_REHEAT
     client = await _connected(gateway, level=Level.TEST)
     try:
         assert client.points[key].write is None

@@ -42,7 +42,7 @@ from ._shared import (
     WRITE_RETRY,
     ZEROS,
 )
-from ._states import Alarm, ExtraSensor
+from ._states import Alarm, ExtraSensor, InstalledOption
 
 CTS400_ALARMS: Mapping[int, Alarm] = {
     0: Alarm.NONE, 1: Alarm.CHANGE_FILTER, 15: Alarm.DEFROST_TIMEOUT_EXCHANGER,
@@ -214,6 +214,19 @@ async def extra_sensor_fitted(scan: Scan) -> None:
         scan.set_available(list(VOC_POINTS), False, reason="no VOC sensor fitted")
 
 
+REHEAT_SENSOR_POINTS: tuple[Key[Any], ...] = (PointKey.TEMP_SUPPLY_AFTER_HEATER,)
+"""What a CTS400 has only with an after-heating element fitted: its software instructions give
+T7 as the supply air temperature "if an after-heating element has been installed"."""
+
+
+async def after_heating_fitted(scan: Scan) -> None:
+    """Mark T7 missing unless HR 53 says a water or electric after-heating element is fitted."""
+    current = (await scan.read([PointKey.INSTALLED_OPTION]))[PointKey.INSTALLED_OPTION]
+    fitted = current.value if current.quality is Quality.GOOD else None
+    if fitted not in (InstalledOption.WATER_REHEAT, InstalledOption.ELECTRIC_REHEAT):
+        scan.set_available(list(REHEAT_SENSOR_POINTS), False, reason="no after-heating element fitted")
+
+
 CTS400 = MicroNabtoModel(
     "CTS 400", "Nilan",
     [section(verified=CTS400_POINTS), section(reported=CTS400_REPORTED_POINTS),
@@ -227,7 +240,7 @@ CTS400 = MicroNabtoModel(
     write_retry=WRITE_RETRY,
     scan_check=PollRate.RARE,
     identity_points=(),
-    scan_steps=[extra_sensor_fitted],
+    scan_steps=[extra_sensor_fitted, after_heating_fitted],
     max_registers=MAX_REGISTERS,
     answer_wait=ANSWER_WAIT,
     later_answer_wait=1.0,  # guess: the 1 s a request is given before it is sent again
