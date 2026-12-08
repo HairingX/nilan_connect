@@ -338,7 +338,24 @@ def test_no_two_keys_are_written_to_one_register(variant: str) -> None:
 # =========================================================================== against the manuals
 
 
-@pytest.mark.parametrize("point", _points("CTS400", Level.TEST), ids=lambda point: point.key)
+CTS400_NOT_IN_THE_MANUAL = {"fan_level5_supply_preset", "fan_level6_supply_preset"}
+"""What a CTS400 is tried with at registers its manual does not name."""
+
+
+def _in_the_cts400_manual(point: Point[Any]) -> bool:
+    access = point.read or point.write
+    assert access is not None
+    return ("HR" if isinstance(access, SetpointRegister) else "IR", access.address) in _manual("nilan-cts400")
+
+
+def test_a_cts400_point_at_a_register_its_manual_does_not_name_is_only_read_at_the_test_level() -> None:
+    guessed = [point for point in _points("CTS400", Level.TEST) if not _in_the_cts400_manual(point)]
+    assert {point.key for point in guessed} == CTS400_NOT_IN_THE_MANUAL
+    assert all(point.candidate is not None and not point.writable for point in guessed)
+
+
+@pytest.mark.parametrize("point", [point for point in _points("CTS400", Level.TEST) if point.key not in CTS400_NOT_IN_THE_MANUAL],
+                         ids=lambda point: point.key)
 def test_a_cts400_point_is_its_register_as_the_manual_gives_it(point: Point[Any]) -> None:
     """A CTS400 is read at its manual's own addresses."""
     access = point.read or point.write
@@ -535,6 +552,8 @@ CANDIDATES: dict[str, dict[str, str]] = {
         "user_selection_1_fan_level": _setpoint("reported", 79, 79, "DataType.UINT16"),
         "user_selection_2_fan_level": _setpoint("reported", 85, 85, "DataType.UINT16"),
         "fan_level_room_temperature": "reported DatapointRegister(address=97, obj=0) None DataType.UINT16 x1+0",
+        "fan_level5_supply_preset": "reported SetpointRegister(address=67, obj=0) None DataType.UINT16 x0.1+0",
+        "fan_level6_supply_preset": "reported SetpointRegister(address=68, obj=0) None DataType.UINT16 x0.1+0",
     },
     "OPTIMA_270": {
         **_alarm_bits(114, OPTIMA_270_314_ALARMS_114),

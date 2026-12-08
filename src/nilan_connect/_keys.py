@@ -249,6 +249,8 @@ class PointKey:
     FAN_LEVEL2_SUPPLY_PRESET = Key("fan_level2_supply_preset", float)
     FAN_LEVEL3_SUPPLY_PRESET = Key("fan_level3_supply_preset", float)
     FAN_LEVEL4_SUPPLY_PRESET = Key("fan_level4_supply_preset", float)
+    FAN_LEVEL5_SUPPLY_PRESET = Key("fan_level5_supply_preset", float)
+    FAN_LEVEL6_SUPPLY_PRESET = Key("fan_level6_supply_preset", float)
     FAN_LEVEL1_EXTRACT_PRESET = Key("fan_level1_extract_preset", float)
     FAN_LEVEL2_EXTRACT_PRESET = Key("fan_level2_extract_preset", float)
     FAN_LEVEL3_EXTRACT_PRESET = Key("fan_level3_extract_preset", float)

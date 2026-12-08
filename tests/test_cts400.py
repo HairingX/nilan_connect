@@ -31,6 +31,7 @@ from nilan_connect import (
     Quality,
     ReadOnlyError,
     Status,
+    Unit,
     create_client,
 )
 from nilan_connect._cts400 import (
@@ -453,11 +454,33 @@ async def test_a_manual_register_not_yet_matched_on_a_unit_is_reported_and_reads
         await client.disconnect()
 
 
+GUESSED: list[tuple[Key[Any], SetpointRegister]] = [
+    (PointKey.FAN_LEVEL5_SUPPLY_PRESET, SetpointRegister(67)),
+    (PointKey.FAN_LEVEL6_SUPPLY_PRESET, SetpointRegister(68)),
+]
+"""Registers the manual does not name, tried at the Test level; the real unit read 1000 at each."""
+
+
+@pytest.mark.parametrize(("key", "register"), [pytest.param(*row, id=str(row[0])) for row in GUESSED])
+async def test_a_register_the_manual_does_not_name_is_tried_only_read_and_reads_as_the_real_unit_answered(
+        gateway: SimulatedMicroNabtoDevice, key: Key[Any], register: SetpointRegister) -> None:
+    gateway.setpoint_registers[(0, register.address)] = 1000
+    client = await _connected(gateway, level=Level.TEST)
+    try:
+        point = client.points[key]
+        assert (point.read, point.write, point.unit, point.candidate) == (register, None, Unit.PERCENT, Candidate())
+        current = client.value(key)
+        assert current is not None and current.quality is Quality.GOOD
+        assert current.value == pytest.approx(100.0)
+    finally:
+        await client.disconnect()
+
+
 async def test_below_the_test_level_a_cts400_has_no_value_read_beyond_the_manuals_range(
         gateway: SimulatedMicroNabtoDevice) -> None:
     client = await _connected(gateway)
     try:
-        assert [key for key, *_ in TRIED if client.has(key)] == []
+        assert [key for key, *_ in (*TRIED, *GUESSED) if client.has(key)] == []
     finally:
         await client.disconnect()
 

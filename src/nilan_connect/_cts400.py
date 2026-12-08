@@ -193,6 +193,11 @@ CTS400_CANDIDATES: tuple[Point[Any], ...] = (
     setting(PointKey.USER_SELECTION_1_FAN_LEVEL, 79, Limits(0, 4, step=1)),
     setting(PointKey.USER_SELECTION_2_FAN_LEVEL, 85, Limits(0, 4, step=1)),
     reading(PointKey.FAN_LEVEL_ROOM_TEMPERATURE, 97),
+    # The software instructions give levels 5 and 6 their own fan speeds, 100 % by default, and the
+    # manual names no register for them. A real CTS400 read 1000 at HR 67 and 68, right after the
+    # speeds of levels 1-4: a guess, only read.
+    setpoint_reading(PointKey.FAN_LEVEL5_SUPPLY_PRESET, 67, scale=0.1, unit=Unit.PERCENT),
+    setpoint_reading(PointKey.FAN_LEVEL6_SUPPLY_PRESET, 68, scale=0.1, unit=Unit.PERCENT),
 )
 """What a CTS400 is tried with at the Test level."""
 

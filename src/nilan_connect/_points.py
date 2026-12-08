@@ -97,11 +97,11 @@ def alarm_bit(key: Key[bool], address: int, bit: int, *, inverted: bool = False,
                  candidate=_candidate(replaces))
 
 
-def setpoint_reading[T](key: Key[T], address: int, *, data_type: DataType = DataType.UINT16,
+def setpoint_reading[T](key: Key[T], address: int, *, data_type: DataType = DataType.UINT16, scale: float = 1,
                         unit: Unit | None = None, codes: Mapping[int, IntEnum] | None = None,
                         replaces: Key[Any] | None = None) -> Point[T]:
     """A setpoint that is only read."""
-    return Point(key, read=SetpointRegister(address), data_type=data_type, unit=unit, codes=codes,
+    return Point(key, read=SetpointRegister(address), data_type=data_type, scale=scale, unit=unit, codes=codes,
                  poll_rate=PollRate.SLOW, candidate=_candidate(replaces))
 
 
