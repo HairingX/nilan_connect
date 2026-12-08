@@ -8,24 +8,40 @@ from typing import Any
 
 import pytest
 import pytest_asyncio
-from modbus_event_connect.micro_nabto import SetpointRegister
+from modbus_event_connect.micro_nabto import DatapointRegister, SetpointRegister
 
 from nilan_connect import (
     CTS400,
     Alarm,
+    Candidate,
+    Certainty,
     Client,
     DataValue,
+    ExtraInput,
     ExtraSensor,
+    FireDamperTestInterval,
+    FireThermostatReset,
+    InstalledOption,
     InvalidValueError,
     Key,
+    Level,
+    OutputFunction,
     Point,
     PointKey,
     Quality,
     ReadOnlyError,
     Status,
+    Unit,
     create_client,
 )
-from nilan_connect._cts400 import CO2_POINTS, CTS400_POINTS, VOC_POINTS
+from nilan_connect._cts400 import (
+    CO2_POINTS,
+    CTS400_CANDIDATES,
+    CTS400_POINTS,
+    CTS400_REPORTED_POINTS,
+    REHEAT_SENSOR_POINTS,
+    VOC_POINTS,
+)
 from nilan_connect.testing import FakeClock, SimulatedMicroNabtoDevice, client_for
 
 EMAIL = "user@example.invalid"
@@ -38,7 +54,7 @@ READ: dict[str, dict[str, int]] = json.loads(
 its filter alarm active."""
 
 def _point(key: str) -> Point[Any]:
-    return next(p for p in CTS400_POINTS if p.key == key)
+    return next(p for p in (*CTS400_POINTS, *CTS400_REPORTED_POINTS, *CTS400_CANDIDATES) if p.key == key)
 
 
 # ================================================================== through a simulated gateway
@@ -54,12 +70,14 @@ async def gateway() -> AsyncGenerator[SimulatedMicroNabtoDevice, None]:
         yield simulated
 
 
-def _client(gateway: SimulatedMicroNabtoDevice, *, read_only: bool = False, clock: FakeClock | None = None) -> Client:
-    return client_for(gateway, email=EMAIL, timeout=0.2, retries=1, clock=clock, read_only=read_only)
+def _client(gateway: SimulatedMicroNabtoDevice, *, read_only: bool = False, clock: FakeClock | None = None,
+            level: Level = Level.DOCUMENTED) -> Client:
+    return client_for(gateway, email=EMAIL, timeout=0.2, retries=1, clock=clock, read_only=read_only, level=level)
 
 
-async def _connected(gateway: SimulatedMicroNabtoDevice, *, read_only: bool = False) -> Client:
-    client = _client(gateway, read_only=read_only)
+async def _connected(gateway: SimulatedMicroNabtoDevice, *, read_only: bool = False,
+                     level: Level = Level.DOCUMENTED) -> Client:
+    client = _client(gateway, read_only=read_only, level=level)
     await client.connect()
     return client
 
@@ -107,12 +125,14 @@ async def test_a_real_units_registers_read_as_what_they_mean(gateway: SimulatedM
 
 
 async def test_every_readable_point_of_a_real_unit_is_read(gateway: SimulatedMicroNabtoDevice) -> None:
-    """The unit has no extra sensor (HR 48 = 0), so it has no CO2 or VOC points."""
+    """The unit has no extra sensor (HR 48 = 0) and no after-heating element (HR 53 = 1), so it has
+    no CO2, VOC or T7 points."""
     client = await _connected(gateway)
     try:
-        readable = {p.key for p in CTS400_POINTS if p.readable} - set(CO2_POINTS) - set(VOC_POINTS)
+        lacks = set(CO2_POINTS) | set(VOC_POINTS) | set(REHEAT_SENSOR_POINTS)
+        readable = {p.key for p in (*CTS400_POINTS, *CTS400_REPORTED_POINTS) if p.readable} - lacks
         assert {key for key in readable if (v := client.value(key)) is not None and v.quality is Quality.GOOD} == readable
-        assert set(client.unavailable_reasons) == set(CO2_POINTS) | set(VOC_POINTS)
+        assert set(client.unavailable_reasons) == lacks
     finally:
         await client.disconnect()
 
@@ -145,6 +165,24 @@ async def test_a_unit_has_the_points_of_the_extra_sensor_fitted(
     try:
         assert set(has) <= set(client.points)
         assert not set(lacks) & set(client.points)
+    finally:
+        await client.disconnect()
+
+
+@pytest.mark.parametrize(("option", "has_t7"), [
+    (InstalledOption.NORMAL, False),
+    (InstalledOption.WATER_REHEAT, True),
+    (InstalledOption.ELECTRIC_REHEAT, True),
+    (InstalledOption.FIRE_AUTOMATION, False),
+], ids=["normal", "water", "electric", "fire"])
+async def test_a_unit_has_t7_only_with_an_after_heating_element_fitted(
+        gateway: SimulatedMicroNabtoDevice, option: InstalledOption, has_t7: bool) -> None:
+    gateway.setpoint_registers[(0, 53)] = option
+    client = await _connected(gateway)
+    try:
+        assert (PointKey.TEMP_SUPPLY_AFTER_HEATER in client.points) is has_t7
+        if not has_t7:
+            assert client.unavailable_reasons[PointKey.TEMP_SUPPLY_AFTER_HEATER] == "no after-heating element fitted"
     finally:
         await client.disconnect()
 
@@ -359,5 +397,186 @@ async def test_whether_an_extra_sensor_is_fitted_is_checked_again_every_900_s(
         clock.advance(1.0)
         await client.poll()
         assert gained == [frozenset(CO2_POINTS)]
+    finally:
+        await client.disconnect()
+
+
+# ================================================================ the rest of the manual's registers
+
+MANUAL_REGISTERS: list[tuple[Key[Any], DatapointRegister | SetpointRegister, float, object]] = [
+    (PointKey.ANALOG_INPUT_VOLTAGE, DatapointRegister(32), 0.01, 3.08),
+    (PointKey.TEMP_SUPPLY_AFTER_HEATER, DatapointRegister(45), 0.1, 0.0),
+    (PointKey.FIRE_DAMPER_TEST_TIME_AGO, DatapointRegister(87), 1, 0),
+    (PointKey.DIGITAL_INPUT_1_ACTIVE_TIME, DatapointRegister(96), 1, 0),
+    (PointKey.FIRE_DAMPER_OPEN, DatapointRegister(100), 1, False),
+    (PointKey.FIRE_DAMPER_CLOSED, DatapointRegister(106), 1, False),
+    (PointKey.FIRE_INPUT_ACTIVE, DatapointRegister(108), 1, False),
+    (PointKey.SENSOR_T2_DESELECTED, SetpointRegister(42), 1, False),
+    (PointKey.FIRE_THERMOSTAT_RESET, SetpointRegister(46), 1, FireThermostatReset.MANUAL),
+    (PointKey.INSTALLED_OPTION, SetpointRegister(53), 1, InstalledOption.NORMAL),
+    (PointKey.USER_SELECTION_1_TIMEOUT, SetpointRegister(71), 1, 0),
+    (PointKey.UNIT_STOP, SetpointRegister(74), 1, False),
+    (PointKey.FIRE_DAMPER_TEST_INTERVAL, SetpointRegister(75), 1, FireDamperTestInterval.DAYS_28),
+    (PointKey.TEMP_LOW_ROOM_STOP, SetpointRegister(81), 0.1, 0.0),
+    (PointKey.EXTRA_INPUT, SetpointRegister(82), 1, ExtraInput.USER_SELECTION_2),
+    (PointKey.OUTPUT_FUNCTION, SetpointRegister(83), 1, OutputFunction.OFF),
+    (PointKey.USER_SELECTION_2_TIMEOUT, SetpointRegister(84), 1, 0),
+    (PointKey.FIRE_INPUT_NORMALLY_CLOSED, SetpointRegister(86), 1, False),
+]
+"""The registers of the manual that are reported: where each is read, its scale, and what the real
+unit's register decodes to."""
+
+TRIED: list[tuple[Key[Any], DatapointRegister | SetpointRegister, float, object]] = [
+    (PointKey.USER_SELECTION_1_FAN_LEVEL, SetpointRegister(79), 1, 5),
+    (PointKey.USER_SELECTION_2_FAN_LEVEL, SetpointRegister(85), 1, 6),
+    (PointKey.FAN_LEVEL_ROOM_TEMPERATURE, DatapointRegister(97), 1, 6),
+]
+"""The registers of the manual the real unit read beyond its range, tried at the Test level."""
+
+
+@pytest.mark.parametrize(("key", "register", "scale", "expected"),
+                         [pytest.param(*row, id=str(row[0])) for row in (*MANUAL_REGISTERS, *TRIED)])
+async def test_a_manual_register_not_yet_matched_on_a_unit_is_reported_and_reads_as_the_real_unit_answered(
+        gateway: SimulatedMicroNabtoDevice, key: Key[Any], register: DatapointRegister | SetpointRegister,
+        scale: float, expected: object) -> None:
+    if key in REHEAT_SENSOR_POINTS:
+        gateway.setpoint_registers[(0, 53)] = InstalledOption.ELECTRIC_REHEAT
+    client = await _connected(gateway, level=Level.TEST)
+    try:
+        point = client.points[key]
+        assert (point.read, point.scale, point.certainty) == (register, pytest.approx(scale), Certainty.REPORTED)
+        assert point.candidate == (Candidate() if key in dict.fromkeys(k for k, *_ in TRIED) else None)
+        current = client.value(key)
+        assert current is not None and current.quality is Quality.GOOD
+        assert current.value == pytest.approx(expected)
+        assert type(current.value) is type(expected)
+    finally:
+        await client.disconnect()
+
+
+GUESSED: list[tuple[Key[Any], SetpointRegister]] = [
+    (PointKey.FAN_LEVEL5_SUPPLY_PRESET, SetpointRegister(67)),
+    (PointKey.FAN_LEVEL6_SUPPLY_PRESET, SetpointRegister(68)),
+]
+"""Registers the manual does not name, tried at the Test level; the real unit read 1000 at each."""
+
+
+@pytest.mark.parametrize(("key", "register"), [pytest.param(*row, id=str(row[0])) for row in GUESSED])
+async def test_a_register_the_manual_does_not_name_is_tried_only_read_and_reads_as_the_real_unit_answered(
+        gateway: SimulatedMicroNabtoDevice, key: Key[Any], register: SetpointRegister) -> None:
+    gateway.setpoint_registers[(0, register.address)] = 1000
+    client = await _connected(gateway, level=Level.TEST)
+    try:
+        point = client.points[key]
+        assert (point.read, point.write, point.unit, point.candidate) == (register, None, Unit.PERCENT, Candidate())
+        current = client.value(key)
+        assert current is not None and current.quality is Quality.GOOD
+        assert current.value == pytest.approx(100.0)
+    finally:
+        await client.disconnect()
+
+
+async def test_below_the_test_level_a_cts400_has_no_value_read_beyond_the_manuals_range(
+        gateway: SimulatedMicroNabtoDevice) -> None:
+    client = await _connected(gateway)
+    try:
+        assert [key for key, *_ in (*TRIED, *GUESSED) if client.has(key)] == []
+    finally:
+        await client.disconnect()
+
+
+@pytest.mark.parametrize(("key", "value", "address", "register"), [
+    (PointKey.USER_SELECTION_1_TIMEOUT, 180, 71, 180),
+    (PointKey.USER_SELECTION_2_TIMEOUT, 15, 84, 15),
+    (PointKey.TEMP_LOW_ROOM_STOP, 12.5, 81, 125),
+    (PointKey.EXTRA_INPUT, ExtraInput.FILTER_GUARD, 82, 2),
+    (PointKey.USER_SELECTION_1_FAN_LEVEL, 4, 79, 4),
+    (PointKey.USER_SELECTION_2_FAN_LEVEL, 0, 85, 0),
+], ids=["user_selection_1_timeout", "user_selection_2_timeout", "temp_low_room_stop", "extra_input",
+        "user_selection_1_fan_level", "user_selection_2_fan_level"])
+async def test_an_owners_setting_from_the_manual_is_written_to_its_setpoint(
+        gateway: SimulatedMicroNabtoDevice, key: Key[Any], value: object, address: int, register: int) -> None:
+    client = await _connected(gateway, level=Level.TEST)
+    try:
+        assert client.points[key].write == SetpointRegister(address)
+        await client.write(key, value)
+        assert await _written(gateway) == [(0, address, register)]
+    finally:
+        await client.disconnect()
+
+
+@pytest.mark.parametrize(("key", "value"), [
+    (PointKey.USER_SELECTION_1_TIMEOUT, 181),
+    (PointKey.USER_SELECTION_2_TIMEOUT, 181),
+    (PointKey.TEMP_LOW_ROOM_STOP, 20.1),
+    (PointKey.TEMP_LOW_ROOM_STOP, -0.1),
+    (PointKey.USER_SELECTION_1_FAN_LEVEL, 5),
+    (PointKey.USER_SELECTION_2_FAN_LEVEL, 6),
+    (PointKey.EXTRA_INPUT, 3),
+], ids=["user_selection_1_timeout", "user_selection_2_timeout", "temp_low_room_stop_high", "temp_low_room_stop_low",
+        "user_selection_1_fan_level", "user_selection_2_fan_level", "extra_input_unnamed"])
+async def test_an_owners_setting_from_the_manual_refuses_a_value_outside_its_range(
+        gateway: SimulatedMicroNabtoDevice, key: Key[Any], value: object) -> None:
+    """The real unit read 5 and 6 as the user selections' fan levels; only the manual's 0-4 is written."""
+    client = await _connected(gateway, level=Level.TEST)
+    try:
+        with pytest.raises(InvalidValueError):
+            await client.write(key, value)
+        assert not gateway.received(SETPOINT_WRITE)
+    finally:
+        await client.disconnect()
+
+
+ONLY_READ: list[Key[Any]] = [
+    key for key, *_ in [*MANUAL_REGISTERS, *TRIED] if key not in (
+        PointKey.USER_SELECTION_1_TIMEOUT, PointKey.USER_SELECTION_2_TIMEOUT, PointKey.TEMP_LOW_ROOM_STOP,
+        PointKey.EXTRA_INPUT, PointKey.USER_SELECTION_1_FAN_LEVEL, PointKey.USER_SELECTION_2_FAN_LEVEL)]
+"""The manual's registers but the owner's settings: what the unit measures, and the installer's and
+the fire protection's settings."""
+
+
+@pytest.mark.parametrize("key", ONLY_READ, ids=str)
+async def test_a_value_or_installers_setting_from_the_manual_cannot_be_written(
+        gateway: SimulatedMicroNabtoDevice, key: Key[Any]) -> None:
+    if key in REHEAT_SENSOR_POINTS:
+        gateway.setpoint_registers[(0, 53)] = InstalledOption.ELECTRIC_REHEAT
+    client = await _connected(gateway, level=Level.TEST)
+    try:
+        assert client.points[key].write is None
+        current = client.value(key)
+        assert current is not None
+        with pytest.raises(ValueError, match="cannot be written"):
+            await client.write(key, current.value)
+        assert not gateway.received(SETPOINT_WRITE)
+    finally:
+        await client.disconnect()
+
+
+@pytest.mark.parametrize(("key", "address", "raw"), [
+    (PointKey.EXTRA_INPUT, 82, 3),
+    (PointKey.INSTALLED_OPTION, 53, 0),
+], ids=["extra_input", "installed_option"])
+async def test_a_state_the_manuals_do_not_name_reads_as_no_data_with_its_raw_number(
+        gateway: SimulatedMicroNabtoDevice, key: Key[Any], address: int, raw: int) -> None:
+    """The Modbus manual lets HR 82 reach 3, which neither it nor the software instructions name."""
+    gateway.setpoint_registers[(0, address)] = raw
+    client = await _connected(gateway)
+    try:
+        current = client.value(key)
+        assert current is not None
+        assert (current.value, current.quality, current.raw) == (None, Quality.NO_DATA, (raw,))
+    finally:
+        await client.disconnect()
+
+
+@pytest.mark.parametrize(("raw", "expected"), [(0, FireThermostatReset.MANUAL), (1, FireThermostatReset.AUTOMATIC)])
+async def test_a_fire_thermostat_is_reset_by_hand_at_0_and_by_itself_at_1(
+        gateway: SimulatedMicroNabtoDevice, raw: int, expected: FireThermostatReset) -> None:
+    """The Modbus manual's "(1=Manual / 1=Automatic)" names 1 twice; the software instructions give
+    "0=Manual / 1=Automatic", 0 the default in both."""
+    gateway.setpoint_registers[(0, 46)] = raw
+    client = await _connected(gateway)
+    try:
+        assert _value(client, PointKey.FIRE_THERMOSTAT_RESET) is expected
     finally:
         await client.disconnect()

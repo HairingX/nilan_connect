@@ -4,7 +4,9 @@ A controller numbers its states its own way; each model maps its numbers onto th
 number here is stable, and where the CTS602's manual numbers a state, it is that number.
 
 Sources:
-    Nilan, "Software instructions Comfort CTS400" (S75) 1.30, pages 23-24: the CTS400's alarms.
+    Nilan, "Software instructions Comfort CTS400" (S75) 1.30, pages 23-24: the CTS400's alarms;
+    pages 14-16 and 18: its option, extra input, output, fire thermostat reset and fire damper
+    test interval.
     Nilan, "CTS 602 Modbus user manual" 3.00, pages 15-16, and "Protocol description Nilan CTS602
     with HMI350T Modbus" version 23: the CTS602's alarms and every other state below. All are in
     this repository's docs/models. The Optimas' alarms and the heat pump's states were found in
@@ -331,3 +333,51 @@ class MinAirVolumeMode(IntEnum):
     """As in winter while heating air; while heating water, only the extract air rises."""
     AUTO = 3
     """Summer while the fresh air is above 15 °C, winter otherwise."""
+
+
+class ExtraInput(IntEnum):
+    """What the controller's extra input is used for."""
+    OFF = 0
+    USER_SELECTION_2 = 1
+    """It starts user selection 2."""
+    FILTER_GUARD = 2
+    """An external filter guard is wired to it."""
+
+
+class InstalledOption(IntEnum):
+    """The option a CTS400 is set up for: an after-heating element or a fire automation system."""
+    NORMAL = 1
+    """Neither."""
+    WATER_REHEAT = 2
+    """A water after-heating element."""
+    ELECTRIC_REHEAT = 3
+    """An electric after-heating element."""
+    FIRE_AUTOMATION = 4
+    """A fire automation system."""
+
+
+class OutputFunction(IntEnum):
+    """What the controller's output signal tells."""
+    OFF = 0
+    ALARM_10V = 1
+    """An alarm, at 10 V."""
+    ALARM_0_10V = 2
+    """An alarm, as Nilan's "0-10V alarm"."""
+    RUNNING_10V = 3
+    """10 V while the fans run."""
+    USER_SELECTION_1 = 4
+    """It follows user selection 1."""
+
+
+class FireThermostatReset(IntEnum):
+    """How a fire alarm from the fire thermostat is reset."""
+    MANUAL = 0
+    AUTOMATIC = 1
+    """By itself, once the fire input is back to normal."""
+
+
+class FireDamperTestInterval(IntEnum):
+    """How long between two tests of the fire dampers."""
+    DAYS_7 = 0
+    DAYS_14 = 1
+    DAYS_28 = 2
