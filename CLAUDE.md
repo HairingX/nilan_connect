@@ -131,7 +131,10 @@ A library this one depends on and develops alongside is listed, in install order
 `[tool.hairingx-workflows] libraries` in `pyproject.toml`. A development branch is tested with
 that library's branch of the same name, where it has one, over its release; the check
 "Libraries released and pinned" then fails until the library is released, its version required
-in `pyproject.toml`, and its branch deleted. **Release a library first**, then require its
+in `pyproject.toml`, and its branch deleted. Such a pull request is opened as a draft, which the
+check skips, and marked ready once the library is released and its version required; from then on
+the check runs on every push. It is required on `main`, and GitHub merges no draft, so nothing is
+merged or released that points at unreleased code. **Release a library first**, then require its
 version here.
 
 ## Branches and pull requests
