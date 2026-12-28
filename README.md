@@ -284,7 +284,14 @@ whichever controller reports it: a CTS400's alarm 1 and a CTS602's alarm 19 are 
 `Alarm.CHANGE_FILTER`.
 
 - A key ending in `_code` holds the controller's own number. What it means is a key of its own:
-  `alarm_1` for `alarm_1_code`, `operation_state` for `state_code`.
+  `alarm_1` for `alarm_1_code`, `operation_state` for `state_code`. A number no state is known for
+  leaves that key without a value, and the `_code` key still tells it.
+- A CTS400 keeps two lists of what has happened, the newest first, whether or not it is over:
+  `alarm_history_1` and on for warnings and alarms, and `info_history_1` and on for what is only
+  for information, such as a filter to change. They do not say what is active now: `alarm_status`
+  and `filter_ok` do. Nilan's manual names three places of each list. A unit was seen to keep five
+  incidents for information; that it keeps five alarms too is a guess, at the Test level. The unit
+  does not tell when any of them happened.
 - An Optima reports its alarms as bits. Each is a `bool` key named after its alarm, such as
   `alarm_external_stop`; its filter alarm is `filter_ok`, the other way round.
 - A sensor alarm names the sensor by the controller's T number, as the controller's panel does.

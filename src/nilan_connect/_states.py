@@ -4,7 +4,7 @@ A controller numbers its states its own way; each model maps its numbers onto th
 number here is stable, and where the CTS602's manual numbers a state, it is that number.
 
 Sources:
-    Nilan, "Software instructions Comfort CTS400" (S75) 1.30, pages 23-24: the CTS400's alarms;
+    Nilan, "Software instructions Comfort CTS400" (S75) 1.30, pages 22-24: the CTS400's alarms;
     pages 14-16 and 18: its option, extra input, output, fire thermostat reset and fire damper
     test interval.
     Nilan, "CTS 602 Modbus user manual" 3.00, pages 15-16, and "Protocol description Nilan CTS602

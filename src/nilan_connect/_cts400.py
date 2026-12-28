@@ -83,6 +83,11 @@ def _fan_speed(key: Key[float], address: int) -> Point[float]:
     return setting(key, address, Limits(20, 100, step=1), scale=0.1, unit=Unit.PERCENT)
 
 
+def _history(key: Key[Alarm], code: Key[int], address: int) -> tuple[Point[Any], Point[Any]]:
+    """One place of a list of the latest incidents: what it was, and the controller's own code."""
+    return reading(key, address, codes=CTS400_ALARMS), reading(code, address)
+
+
 CTS400_POINTS: tuple[Point[Any], ...] = (
     state(PointKey.DIGITAL_INPUT_1, 20),
     state(PointKey.DIGITAL_INPUT_2, 21),
@@ -101,15 +106,14 @@ CTS400_POINTS: tuple[Point[Any], ...] = (
     reading(PointKey.VOC_LEVEL, 48, unit=Unit.PPM),
     state(PointKey.FILTER_OK, 49, inverted=True),                                  # 1 = filter change must be made
     state(PointKey.ALARM_STATUS, 50),
-    reading(PointKey.ALARM_1_CODE, 51),
-    reading(PointKey.ALARM_2_CODE, 52),
-    reading(PointKey.ALARM_3_CODE, 53),
-    reading(PointKey.ALARM_1, 51, codes=CTS400_ALARMS),
-    reading(PointKey.ALARM_2, 52, codes=CTS400_ALARMS),
-    reading(PointKey.ALARM_3, 53, codes=CTS400_ALARMS),
-    reading(PointKey.ALARM_1_INFO, 56),
-    reading(PointKey.ALARM_2_INFO, 57),
-    reading(PointKey.ALARM_3_INFO, 58),
+    # The latest incidents for information, the newest first, kept once they are over. A real CTS400
+    # had 1, 1, 1, 15, 15 here with no alarm active, and 1, 1, 1, 1, 15 once its filter alarm had
+    # come. The manual names the first three.
+    *_history(PointKey.INFO_HISTORY_1, PointKey.INFO_HISTORY_1_CODE, 56),
+    *_history(PointKey.INFO_HISTORY_2, PointKey.INFO_HISTORY_2_CODE, 57),
+    *_history(PointKey.INFO_HISTORY_3, PointKey.INFO_HISTORY_3_CODE, 58),
+    *_history(PointKey.INFO_HISTORY_4, PointKey.INFO_HISTORY_4_CODE, 59),
+    *_history(PointKey.INFO_HISTORY_5, PointKey.INFO_HISTORY_5_CODE, 60),
     reading(PointKey.FAN_LEVEL_CURRENT, 63),
     state(PointKey.HUMIDITY_AVERAGE_OK, 64),
     state(PointKey.FAN_LEVEL_OVERRIDDEN, 65),
@@ -161,6 +165,11 @@ CTS400_POINTS: tuple[Point[Any], ...] = (
 )
 
 CTS400_REPORTED_POINTS: tuple[Point[Any], ...] = (
+    # "Displays codes for the latest 3 alarms" (software instructions S75, page 22). A real CTS400
+    # has only been read with 0 here, its filter alarm active or not: that one is for information.
+    *_history(PointKey.ALARM_HISTORY_1, PointKey.ALARM_HISTORY_1_CODE, 51),
+    *_history(PointKey.ALARM_HISTORY_2, PointKey.ALARM_HISTORY_2_CODE, 52),
+    *_history(PointKey.ALARM_HISTORY_3, PointKey.ALARM_HISTORY_3_CODE, 53),
     reading(PointKey.ANALOG_INPUT_VOLTAGE, 32, scale=0.01, unit=Unit.VOLT),
     temperature(PointKey.TEMP_SUPPLY_AFTER_HEATER, 45, scale=0.1),                 # T7
     reading(PointKey.FIRE_DAMPER_TEST_TIME_AGO, 87, unit=Unit.HOURS),
@@ -187,6 +196,10 @@ CTS400_REPORTED_POINTS: tuple[Point[Any], ...] = (
 """The manual's registers not yet matched on a unit to what it showed."""
 
 CTS400_CANDIDATES: tuple[Point[Any], ...] = (
+    # The list of incidents for information holds five, two more than the manual names, so the list
+    # of alarms before it, with two registers between them, is taken to do so too: a guess.
+    *_history(PointKey.ALARM_HISTORY_4, PointKey.ALARM_HISTORY_4_CODE, 54),
+    *_history(PointKey.ALARM_HISTORY_5, PointKey.ALARM_HISTORY_5_CODE, 55),
     # A real CTS400 read 5 at HR 79 and 6 at HR 85, beyond the manual's 0-4, and 6 at IR 97: the
     # software instructions' fan levels 5 and 6 are chosen only by a user selection. Such a value
     # is read as it is, and only the manual's 0-4 is written.

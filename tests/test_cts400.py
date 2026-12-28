@@ -2,7 +2,7 @@
 simulated gateway."""
 import asyncio
 import json
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +53,12 @@ READ: dict[str, dict[str, int]] = json.loads(
 """Every register the manual lists, as a CTS400 answered them on 2026-09-27, bypass open and
 its filter alarm active."""
 
+HISTORY = {"54": 0, "55": 0, "59": 1, "60": 15}
+"""The places of the two histories no list names, as the same CTS400 answered them on 2026-12-28, its
+filter alarm active; the places the manual names answered as in `READ`."""
+READ["datapoints"] |= HISTORY
+
+
 def _point(key: str) -> Point[Any]:
     return next(p for p in (*CTS400_POINTS, *CTS400_REPORTED_POINTS, *CTS400_CANDIDATES) if p.key == key)
 
@@ -68,6 +74,14 @@ async def gateway() -> AsyncGenerator[SimulatedMicroNabtoDevice, None]:
         setpoint_registers={(0, int(a)): v for a, v in READ["setpoints"].items()})
     async with simulated:
         yield simulated
+
+
+def _with_datapoints(changes: Mapping[int, int]) -> SimulatedMicroNabtoDevice:
+    """The unit as it was read, but for `changes` by datapoint."""
+    datapoints = {(0, int(a)): v for a, v in READ["datapoints"].items()} | {(0, a): v for a, v in changes.items()}
+    return SimulatedMicroNabtoDevice(
+        emails=frozenset({EMAIL}), identity=CTS400_IDENTITY, datapoint_registers=datapoints,
+        setpoint_registers={(0, int(a)): v for a, v in READ["setpoints"].items()})
 
 
 def _client(gateway: SimulatedMicroNabtoDevice, *, read_only: bool = False, clock: FakeClock | None = None,
@@ -115,8 +129,8 @@ async def test_a_real_units_registers_read_as_what_they_mean(gateway: SimulatedM
             PointKey.HUMIDITY_AVERAGE_OK: True,
             PointKey.HUMIDITY_HIGH_LEVEL: 64.6, PointKey.HUMIDITY_HIGH_LEVEL_TIME: 0.0,
             PointKey.ENABLE: True, PointKey.TEMP_TARGET: 23.0, PointKey.HUMIDITY_LOW_THRESHOLD: 30.0,
-            # The filter alarm was active, yet the unit listed no alarm code.
-            PointKey.ALARM_1: Alarm.NONE,
+            # The filter alarm is for information, so it is in that history and not in the alarms'.
+            PointKey.ALARM_HISTORY_1: Alarm.NONE, PointKey.INFO_HISTORY_1: Alarm.CHANGE_FILTER,
         }
         found = {key: current.value for key in expected if (current := client.value(key)) is not None}
         assert found == pytest.approx(expected)
@@ -133,6 +147,49 @@ async def test_every_readable_point_of_a_real_unit_is_read(gateway: SimulatedMic
         readable = {p.key for p in (*CTS400_POINTS, *CTS400_REPORTED_POINTS) if p.readable} - lacks
         assert {key for key in readable if (v := client.value(key)) is not None and v.quality is Quality.GOOD} == readable
         assert set(client.unavailable_reasons) == lacks
+    finally:
+        await client.disconnect()
+
+
+async def test_a_new_filter_alarm_moves_the_information_history_one_place() -> None:
+    """What a CTS400 answered on 2026-12-08, with no alarm active, and on 2026-12-28, after its filter
+    alarm had come."""
+    before = {49: 0, 50: 0, 56: 1, 57: 1, 58: 1, 59: 15, 60: 15}
+    after = {49: 1, 50: 1, 56: 1, 57: 1, 58: 1, 59: 1, 60: 15}
+    places = [PointKey.INFO_HISTORY_1, PointKey.INFO_HISTORY_2, PointKey.INFO_HISTORY_3, PointKey.INFO_HISTORY_4,
+              PointKey.INFO_HISTORY_5]
+    filter_, defrost = Alarm.CHANGE_FILTER, Alarm.DEFROST_TIMEOUT_EXCHANGER
+    for answered, active, expected in ((before, False, [filter_] * 3 + [defrost] * 2),
+                                       (after, True, [filter_] * 4 + [defrost])):
+        async with _with_datapoints(answered) as running:
+            client = await _connected(running)
+            try:
+                assert _value(client, PointKey.ALARM_STATUS) is active
+                assert [_value(client, key) for key in places] == expected
+            finally:
+                await client.disconnect()
+
+
+async def test_an_alarm_the_manual_does_not_list_has_no_name_and_keeps_its_code() -> None:
+    async with _with_datapoints({51: 30, 52: 16}) as running:
+        client = await _connected(running)
+        try:
+            unnamed = client.value(PointKey.ALARM_HISTORY_1)
+            assert unnamed is not None and (unnamed.value, unnamed.quality) == (None, Quality.NO_DATA)
+            assert _value(client, PointKey.ALARM_HISTORY_1_CODE) == 30
+            assert _value(client, PointKey.ALARM_HISTORY_2) is Alarm.SENSOR_T1_OPEN
+            assert _value(client, PointKey.ALARM_HISTORY_2_CODE) == 16
+        finally:
+            await client.disconnect()
+
+
+@pytest.mark.parametrize(("level", "places"), [(Level.DOCUMENTED, 3), (Level.TEST, 5)])
+async def test_the_alarm_history_has_the_manuals_three_places_and_two_more_at_the_test_level(
+        gateway: SimulatedMicroNabtoDevice, level: Level, places: int) -> None:
+    client = await _connected(gateway, level=level)
+    try:
+        assert {key for key in client.points if key.startswith("alarm_history_")} == {
+            f"alarm_history_{n}{kind}" for n in range(1, places + 1) for kind in ("", "_code")}
     finally:
         await client.disconnect()
 
