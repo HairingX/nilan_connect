@@ -244,6 +244,7 @@ def test_only_the_cts400_the_optima_270_and_four_cts602_temperatures_are_verifie
 
 
 CTS400_REPORTED = (
+    *(f"last_alarm_{n}{kind}" for n in (1, 2, 3) for kind in ("", "_code")),
     "analog_input_voltage", "temp_supply_after_heater", "fire_damper_test_time_ago", "digital_input_1_active_time",
     "fire_damper_open", "fire_damper_closed", "fire_input_active", "user_selection_1_timeout",
     "user_selection_2_timeout", "extra_input", "temp_low_room_stop", "sensor_t2_deselected", "fire_thermostat_reset",
@@ -338,8 +339,14 @@ def test_no_two_keys_are_written_to_one_register(variant: str) -> None:
 # =========================================================================== against the manuals
 
 
-CTS400_NOT_IN_THE_MANUAL = {"fan_level5_supply_preset", "fan_level6_supply_preset"}
+CTS400_GUESSED = {"fan_level5_supply_preset", "fan_level6_supply_preset", "last_alarm_4", "last_alarm_4_code",
+                  "last_alarm_5", "last_alarm_5_code"}
 """What a CTS400 is tried with at registers its manual does not name."""
+
+CTS400_SEEN = {"last_info_alarm_4", "last_info_alarm_4_code", "last_info_alarm_5", "last_info_alarm_5_code"}
+"""What a CTS400 was seen to hold at registers its manual does not name."""
+
+CTS400_NOT_IN_THE_MANUAL = CTS400_GUESSED | CTS400_SEEN
 
 
 def _in_the_cts400_manual(point: Point[Any]) -> bool:
@@ -348,10 +355,12 @@ def _in_the_cts400_manual(point: Point[Any]) -> bool:
     return ("HR" if isinstance(access, SetpointRegister) else "IR", access.address) in _manual("nilan-cts400")
 
 
-def test_a_cts400_point_at_a_register_its_manual_does_not_name_is_only_read_at_the_test_level() -> None:
-    guessed = [point for point in _points("CTS400", Level.TEST) if not _in_the_cts400_manual(point)]
-    assert {point.key for point in guessed} == CTS400_NOT_IN_THE_MANUAL
-    assert all(point.candidate is not None and not point.writable for point in guessed)
+def test_a_cts400_point_at_a_register_its_manual_does_not_name_is_only_read_and_a_guess_unless_seen() -> None:
+    unnamed = [point for point in _points("CTS400", Level.TEST) if not _in_the_cts400_manual(point)]
+    assert {point.key for point in unnamed} == CTS400_NOT_IN_THE_MANUAL
+    assert not any(point.writable for point in unnamed)
+    assert {point.key for point in unnamed if point.candidate is not None} == CTS400_GUESSED
+    assert {point.key for point in unnamed if point.certainty is Certainty.VERIFIED and point.candidate is None} == CTS400_SEEN
 
 
 @pytest.mark.parametrize("point", [point for point in _points("CTS400", Level.TEST) if point.key not in CTS400_NOT_IN_THE_MANUAL],
@@ -549,6 +558,8 @@ OPTIMA_270_314_PRESETS = {
 
 CANDIDATES: dict[str, dict[str, str]] = {
     "CTS400": {
+        **{f"last_alarm_{n}{kind}": f"reported DatapointRegister(address={n + 50}, obj=0) None DataType.UINT16 x1+0"
+           for n in (4, 5) for kind in ("", "_code")},
         "user_selection_1_fan_level": _setpoint("reported", 79, 79, "DataType.UINT16"),
         "user_selection_2_fan_level": _setpoint("reported", 85, 85, "DataType.UINT16"),
         "fan_level_room_temperature": "reported DatapointRegister(address=97, obj=0) None DataType.UINT16 x1+0",
@@ -966,7 +977,7 @@ async def test_an_inferred_alarms_time_is_its_dos_date_and_time() -> None:
 
 def test_the_same_alarm_is_one_state_whichever_code_a_controller_gives_it() -> None:
     """A CTS400 calls its filter alarm 1, a CTS602 19; to a CTS602, 1 is a hardware fault."""
-    cts400_alarm = _point("CTS400", PointKey.ALARM_1)
+    cts400_alarm = _point("CTS400", PointKey.LAST_INFO_ALARM_1)
     assert cts400_alarm.codes is not None and cts400_alarm.codes[1] is Alarm.CHANGE_FILTER
     cts602_alarm = _point("CTS602/0", PointKey.ALARM_1)
     assert cts602_alarm.codes is not None

@@ -377,14 +377,36 @@ class PointKey:
     """The first alarm."""
     ALARM_2 = Key("alarm_2", Alarm)
     ALARM_3 = Key("alarm_3", Alarm)
-    ALARM_1_INFO = Key("alarm_1_info", int)
-    """The first alarm's info, as the controller gives it."""
-    ALARM_2_INFO = Key("alarm_2_info", int)
-    ALARM_3_INFO = Key("alarm_3_info", int)
     ALARM_1_TIME = Key("alarm_1_time", datetime)
     """When the first alarm was raised, by the controller's clock, without a time zone."""
     ALARM_2_TIME = Key("alarm_2_time", datetime)
     ALARM_3_TIME = Key("alarm_3_time", datetime)
+    LAST_ALARM_1 = Key("last_alarm_1", Alarm)
+    """The last warning or alarm the controller raised, active or not; `ALARM_STATUS` is whether one
+    is active. 2 is the one before it, and so on; `NONE` is a place not used yet."""
+    LAST_ALARM_2 = Key("last_alarm_2", Alarm)
+    LAST_ALARM_3 = Key("last_alarm_3", Alarm)
+    LAST_ALARM_4 = Key("last_alarm_4", Alarm)
+    LAST_ALARM_5 = Key("last_alarm_5", Alarm)
+    LAST_ALARM_1_CODE = Key("last_alarm_1_code", int)
+    """The last warning or alarm as the controller numbers it; `last_alarm_1` is what it means."""
+    LAST_ALARM_2_CODE = Key("last_alarm_2_code", int)
+    LAST_ALARM_3_CODE = Key("last_alarm_3_code", int)
+    LAST_ALARM_4_CODE = Key("last_alarm_4_code", int)
+    LAST_ALARM_5_CODE = Key("last_alarm_5_code", int)
+    LAST_INFO_ALARM_1 = Key("last_info_alarm_1", Alarm)
+    """The last alarm the controller raised for information only, such as a filter to change, active
+    or not. 2 is the one before it, and so on; `NONE` is a place not used yet."""
+    LAST_INFO_ALARM_2 = Key("last_info_alarm_2", Alarm)
+    LAST_INFO_ALARM_3 = Key("last_info_alarm_3", Alarm)
+    LAST_INFO_ALARM_4 = Key("last_info_alarm_4", Alarm)
+    LAST_INFO_ALARM_5 = Key("last_info_alarm_5", Alarm)
+    LAST_INFO_ALARM_1_CODE = Key("last_info_alarm_1_code", int)
+    """The last info alarm as the controller numbers it; `last_info_alarm_1` is what it means."""
+    LAST_INFO_ALARM_2_CODE = Key("last_info_alarm_2_code", int)
+    LAST_INFO_ALARM_3_CODE = Key("last_info_alarm_3_code", int)
+    LAST_INFO_ALARM_4_CODE = Key("last_info_alarm_4_code", int)
+    LAST_INFO_ALARM_5_CODE = Key("last_info_alarm_5_code", int)
     ALARM_BITS = Key("alarm_bits", int)
     """An alarm register as the controller sends it: one bit per alarm."""
     ALARM_BITS_HIGH = Key("alarm_bits_high", int)
