@@ -244,7 +244,7 @@ def test_only_the_cts400_the_optima_270_and_four_cts602_temperatures_are_verifie
 
 
 CTS400_REPORTED = (
-    *(f"alarm_history_{n}{kind}" for n in (1, 2, 3) for kind in ("", "_code")),
+    *(f"last_alarm_{n}{kind}" for n in (1, 2, 3) for kind in ("", "_code")),
     "analog_input_voltage", "temp_supply_after_heater", "fire_damper_test_time_ago", "digital_input_1_active_time",
     "fire_damper_open", "fire_damper_closed", "fire_input_active", "user_selection_1_timeout",
     "user_selection_2_timeout", "extra_input", "temp_low_room_stop", "sensor_t2_deselected", "fire_thermostat_reset",
@@ -339,11 +339,11 @@ def test_no_two_keys_are_written_to_one_register(variant: str) -> None:
 # =========================================================================== against the manuals
 
 
-CTS400_GUESSED = {"fan_level5_supply_preset", "fan_level6_supply_preset", "alarm_history_4", "alarm_history_4_code",
-                  "alarm_history_5", "alarm_history_5_code"}
+CTS400_GUESSED = {"fan_level5_supply_preset", "fan_level6_supply_preset", "last_alarm_4", "last_alarm_4_code",
+                  "last_alarm_5", "last_alarm_5_code"}
 """What a CTS400 is tried with at registers its manual does not name."""
 
-CTS400_SEEN = {"info_history_4", "info_history_4_code", "info_history_5", "info_history_5_code"}
+CTS400_SEEN = {"last_info_alarm_4", "last_info_alarm_4_code", "last_info_alarm_5", "last_info_alarm_5_code"}
 """What a CTS400 was seen to hold at registers its manual does not name."""
 
 CTS400_NOT_IN_THE_MANUAL = CTS400_GUESSED | CTS400_SEEN
@@ -558,7 +558,7 @@ OPTIMA_270_314_PRESETS = {
 
 CANDIDATES: dict[str, dict[str, str]] = {
     "CTS400": {
-        **{f"alarm_history_{n}{kind}": f"reported DatapointRegister(address={n + 50}, obj=0) None DataType.UINT16 x1+0"
+        **{f"last_alarm_{n}{kind}": f"reported DatapointRegister(address={n + 50}, obj=0) None DataType.UINT16 x1+0"
            for n in (4, 5) for kind in ("", "_code")},
         "user_selection_1_fan_level": _setpoint("reported", 79, 79, "DataType.UINT16"),
         "user_selection_2_fan_level": _setpoint("reported", 85, 85, "DataType.UINT16"),
@@ -977,7 +977,7 @@ async def test_an_inferred_alarms_time_is_its_dos_date_and_time() -> None:
 
 def test_the_same_alarm_is_one_state_whichever_code_a_controller_gives_it() -> None:
     """A CTS400 calls its filter alarm 1, a CTS602 19; to a CTS602, 1 is a hardware fault."""
-    cts400_alarm = _point("CTS400", PointKey.INFO_HISTORY_1)
+    cts400_alarm = _point("CTS400", PointKey.LAST_INFO_ALARM_1)
     assert cts400_alarm.codes is not None and cts400_alarm.codes[1] is Alarm.CHANGE_FILTER
     cts602_alarm = _point("CTS602/0", PointKey.ALARM_1)
     assert cts602_alarm.codes is not None

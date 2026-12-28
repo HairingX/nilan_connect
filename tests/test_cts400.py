@@ -53,10 +53,10 @@ READ: dict[str, dict[str, int]] = json.loads(
 """Every register the manual lists, as a CTS400 answered them on 2026-09-27, bypass open and
 its filter alarm active."""
 
-HISTORY = {"54": 0, "55": 0, "59": 1, "60": 15}
-"""The places of the two histories no list names, as the same CTS400 answered them on 2026-12-28, its
+LAST_ALARMS = {"54": 0, "55": 0, "59": 1, "60": 15}
+"""The last alarms and info alarms no list names, as the same CTS400 answered them on 2026-12-28, its
 filter alarm active; the places the manual names answered as in `READ`."""
-READ["datapoints"] |= HISTORY
+READ["datapoints"] |= LAST_ALARMS
 
 
 def _point(key: str) -> Point[Any]:
@@ -129,8 +129,8 @@ async def test_a_real_units_registers_read_as_what_they_mean(gateway: SimulatedM
             PointKey.HUMIDITY_AVERAGE_OK: True,
             PointKey.HUMIDITY_HIGH_LEVEL: 64.6, PointKey.HUMIDITY_HIGH_LEVEL_TIME: 0.0,
             PointKey.ENABLE: True, PointKey.TEMP_TARGET: 23.0, PointKey.HUMIDITY_LOW_THRESHOLD: 30.0,
-            # The filter alarm is for information, so it is in that history and not in the alarms'.
-            PointKey.ALARM_HISTORY_1: Alarm.NONE, PointKey.INFO_HISTORY_1: Alarm.CHANGE_FILTER,
+            # The filter alarm is an info alarm, so it is not among the last alarms.
+            PointKey.LAST_ALARM_1: Alarm.NONE, PointKey.LAST_INFO_ALARM_1: Alarm.CHANGE_FILTER,
         }
         found = {key: current.value for key in expected if (current := client.value(key)) is not None}
         assert found == pytest.approx(expected)
@@ -151,13 +151,13 @@ async def test_every_readable_point_of_a_real_unit_is_read(gateway: SimulatedMic
         await client.disconnect()
 
 
-async def test_a_new_filter_alarm_moves_the_information_history_one_place() -> None:
+async def test_a_new_filter_alarm_moves_the_last_info_alarms_one_place() -> None:
     """What a CTS400 answered on 2026-12-08, with no alarm active, and on 2026-12-28, after its filter
     alarm had come."""
     before = {49: 0, 50: 0, 56: 1, 57: 1, 58: 1, 59: 15, 60: 15}
     after = {49: 1, 50: 1, 56: 1, 57: 1, 58: 1, 59: 1, 60: 15}
-    places = [PointKey.INFO_HISTORY_1, PointKey.INFO_HISTORY_2, PointKey.INFO_HISTORY_3, PointKey.INFO_HISTORY_4,
-              PointKey.INFO_HISTORY_5]
+    places = [PointKey.LAST_INFO_ALARM_1, PointKey.LAST_INFO_ALARM_2, PointKey.LAST_INFO_ALARM_3, PointKey.LAST_INFO_ALARM_4,
+              PointKey.LAST_INFO_ALARM_5]
     filter_, defrost = Alarm.CHANGE_FILTER, Alarm.DEFROST_TIMEOUT_EXCHANGER
     for answered, active, expected in ((before, False, [filter_] * 3 + [defrost] * 2),
                                        (after, True, [filter_] * 4 + [defrost])):
@@ -174,22 +174,22 @@ async def test_an_alarm_the_manual_does_not_list_has_no_name_and_keeps_its_code(
     async with _with_datapoints({51: 30, 52: 16}) as running:
         client = await _connected(running)
         try:
-            unnamed = client.value(PointKey.ALARM_HISTORY_1)
+            unnamed = client.value(PointKey.LAST_ALARM_1)
             assert unnamed is not None and (unnamed.value, unnamed.quality) == (None, Quality.NO_DATA)
-            assert _value(client, PointKey.ALARM_HISTORY_1_CODE) == 30
-            assert _value(client, PointKey.ALARM_HISTORY_2) is Alarm.SENSOR_T1_OPEN
-            assert _value(client, PointKey.ALARM_HISTORY_2_CODE) == 16
+            assert _value(client, PointKey.LAST_ALARM_1_CODE) == 30
+            assert _value(client, PointKey.LAST_ALARM_2) is Alarm.SENSOR_T1_OPEN
+            assert _value(client, PointKey.LAST_ALARM_2_CODE) == 16
         finally:
             await client.disconnect()
 
 
 @pytest.mark.parametrize(("level", "places"), [(Level.DOCUMENTED, 3), (Level.TEST, 5)])
-async def test_the_alarm_history_has_the_manuals_three_places_and_two_more_at_the_test_level(
+async def test_the_last_alarms_are_the_manuals_three_and_two_more_at_the_test_level(
         gateway: SimulatedMicroNabtoDevice, level: Level, places: int) -> None:
     client = await _connected(gateway, level=level)
     try:
-        assert {key for key in client.points if key.startswith("alarm_history_")} == {
-            f"alarm_history_{n}{kind}" for n in range(1, places + 1) for kind in ("", "_code")}
+        assert {key for key in client.points if key.startswith("last_alarm_")} == {
+            f"last_alarm_{n}{kind}" for n in range(1, places + 1) for kind in ("", "_code")}
     finally:
         await client.disconnect()
 

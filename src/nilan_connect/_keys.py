@@ -381,36 +381,32 @@ class PointKey:
     """When the first alarm was raised, by the controller's clock, without a time zone."""
     ALARM_2_TIME = Key("alarm_2_time", datetime)
     ALARM_3_TIME = Key("alarm_3_time", datetime)
-    ALARM_HISTORY_1 = Key("alarm_history_1", Alarm)
-    """The latest warning or alarm the controller has raised, active or not; `ALARM_STATUS` is
-    whether one is active. Each further number is the one raised before it, and `NONE` a place
-    not used yet."""
-    ALARM_HISTORY_2 = Key("alarm_history_2", Alarm)
-    ALARM_HISTORY_3 = Key("alarm_history_3", Alarm)
-    ALARM_HISTORY_4 = Key("alarm_history_4", Alarm)
-    ALARM_HISTORY_5 = Key("alarm_history_5", Alarm)
-    ALARM_HISTORY_1_CODE = Key("alarm_history_1_code", int)
-    """The latest warning or alarm as the controller numbers it; `alarm_history_1` is what it
-    means."""
-    ALARM_HISTORY_2_CODE = Key("alarm_history_2_code", int)
-    ALARM_HISTORY_3_CODE = Key("alarm_history_3_code", int)
-    ALARM_HISTORY_4_CODE = Key("alarm_history_4_code", int)
-    ALARM_HISTORY_5_CODE = Key("alarm_history_5_code", int)
-    INFO_HISTORY_1 = Key("info_history_1", Alarm)
-    """The latest incident the controller has raised for information only, such as a filter to
-    change, active or not. Each further number is the one raised before it, and `NONE` a place not
-    used yet."""
-    INFO_HISTORY_2 = Key("info_history_2", Alarm)
-    INFO_HISTORY_3 = Key("info_history_3", Alarm)
-    INFO_HISTORY_4 = Key("info_history_4", Alarm)
-    INFO_HISTORY_5 = Key("info_history_5", Alarm)
-    INFO_HISTORY_1_CODE = Key("info_history_1_code", int)
-    """The latest incident for information as the controller numbers it; `info_history_1` is what
-    it means."""
-    INFO_HISTORY_2_CODE = Key("info_history_2_code", int)
-    INFO_HISTORY_3_CODE = Key("info_history_3_code", int)
-    INFO_HISTORY_4_CODE = Key("info_history_4_code", int)
-    INFO_HISTORY_5_CODE = Key("info_history_5_code", int)
+    LAST_ALARM_1 = Key("last_alarm_1", Alarm)
+    """The last warning or alarm the controller raised, active or not; `ALARM_STATUS` is whether one
+    is active. 2 is the one before it, and so on; `NONE` is a place not used yet."""
+    LAST_ALARM_2 = Key("last_alarm_2", Alarm)
+    LAST_ALARM_3 = Key("last_alarm_3", Alarm)
+    LAST_ALARM_4 = Key("last_alarm_4", Alarm)
+    LAST_ALARM_5 = Key("last_alarm_5", Alarm)
+    LAST_ALARM_1_CODE = Key("last_alarm_1_code", int)
+    """The last warning or alarm as the controller numbers it; `last_alarm_1` is what it means."""
+    LAST_ALARM_2_CODE = Key("last_alarm_2_code", int)
+    LAST_ALARM_3_CODE = Key("last_alarm_3_code", int)
+    LAST_ALARM_4_CODE = Key("last_alarm_4_code", int)
+    LAST_ALARM_5_CODE = Key("last_alarm_5_code", int)
+    LAST_INFO_ALARM_1 = Key("last_info_alarm_1", Alarm)
+    """The last alarm the controller raised for information only, such as a filter to change, active
+    or not. 2 is the one before it, and so on; `NONE` is a place not used yet."""
+    LAST_INFO_ALARM_2 = Key("last_info_alarm_2", Alarm)
+    LAST_INFO_ALARM_3 = Key("last_info_alarm_3", Alarm)
+    LAST_INFO_ALARM_4 = Key("last_info_alarm_4", Alarm)
+    LAST_INFO_ALARM_5 = Key("last_info_alarm_5", Alarm)
+    LAST_INFO_ALARM_1_CODE = Key("last_info_alarm_1_code", int)
+    """The last info alarm as the controller numbers it; `last_info_alarm_1` is what it means."""
+    LAST_INFO_ALARM_2_CODE = Key("last_info_alarm_2_code", int)
+    LAST_INFO_ALARM_3_CODE = Key("last_info_alarm_3_code", int)
+    LAST_INFO_ALARM_4_CODE = Key("last_info_alarm_4_code", int)
+    LAST_INFO_ALARM_5_CODE = Key("last_info_alarm_5_code", int)
     ALARM_BITS = Key("alarm_bits", int)
     """An alarm register as the controller sends it: one bit per alarm."""
     ALARM_BITS_HIGH = Key("alarm_bits_high", int)
